@@ -420,7 +420,7 @@ public class CustomersController : ControllerBase
         {
             var payments = await _context.CustomerLedgers
                 .Include(l => l.Customer)
-                .Where(l => !l.IsDeleted && l.TransactionType == "Payment")
+                .Where(l => !l.IsDeleted && l.TransactionType == "Payment" && l.ReferenceId == null)
                 .OrderByDescending(l => l.TransactionDate)
                 .Take(100)
                 .ToListAsync(cancellationToken);
@@ -428,16 +428,7 @@ public class CustomersController : ControllerBase
             var dtos = payments.Select(l =>
             {
                 var remarks = l.Remarks ?? "";
-                var paymentMode = "N/A";
-                if (remarks.StartsWith("[PaymentMode: "))
-                {
-                    var idx = remarks.IndexOf("]");
-                    if (idx > 0)
-                    {
-                        paymentMode = remarks.Substring(14, idx - 14);
-                        remarks = remarks.Substring(idx + 1).Trim();
-                    }
-                }
+                var paymentMode = ExtractPaymentMode(ref remarks);
 
                 return new RecentCustomerPaymentDto
                 {
@@ -551,6 +542,27 @@ public class CustomersController : ControllerBase
         {
             return StatusCode(500, new { Message = ex.Message });
         }
+    }
+
+    private static string ExtractPaymentMode(ref string remarks)
+    {
+        foreach (var prefix in new[] { "[PaymentMode: ", "[Mode: " })
+        {
+            var start = remarks.IndexOf(prefix, StringComparison.OrdinalIgnoreCase);
+            if (start < 0)
+                continue;
+
+            var valueStart = start + prefix.Length;
+            var end = remarks.IndexOf(']', valueStart);
+            if (end <= valueStart)
+                continue;
+
+            var mode = remarks.Substring(valueStart, end - valueStart).Trim();
+            remarks = (remarks[..start] + remarks[(end + 1)..]).Trim();
+            return string.IsNullOrEmpty(mode) ? "N/A" : mode;
+        }
+
+        return "N/A";
     }
 }
 

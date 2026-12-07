@@ -1465,7 +1465,6 @@ h1:focus {
 
     #workspace .drv3-toolbar-controls {
         max-width: 100%;
-        flex-wrap: wrap;
     }
 
     #workspace .erp-search-field,

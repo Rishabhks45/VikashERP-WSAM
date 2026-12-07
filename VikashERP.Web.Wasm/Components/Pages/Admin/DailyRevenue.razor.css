@@ -109,20 +109,27 @@
 .drv3-toolbar-controls {
     display: flex;
     align-items: center;
-    gap: 6px;
-    flex-wrap: nowrap;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+@media (min-width: 768px) {
+    .drv3-toolbar-controls {
+        flex-wrap: nowrap;
+    }
 }
 
 /* Search, date & export — compact but no text clipping */
 .drv3-search-wrap {
-    flex: 0 1 220px;
-    width: 220px;
-    min-width: 180px;
+    flex: 0 1 190px;
+    width: 190px;
+    min-width: 150px;
 }
 
 .drv3-date-wrap {
-    flex: 0 0 132px;
-    width: 132px;
+    flex: 0 0 138px;
+    width: 138px;
 }
 
 .drv3-export-btn {
@@ -402,6 +409,8 @@
     font-size: 0.74rem !important;
     text-transform: none !important;
     letter-spacing: 0 !important;
+    outline: none;
+    border-radius: 0.25rem;
 }
 
 .drv3-ledger-table .drv3-sort-indicator {
@@ -412,6 +421,8 @@
 
 .drv3-ledger-table .drv3-sort:focus-visible {
     color: var(--drv3-sort-active) !important;
+    outline: 2px solid var(--erp-primary);
+    outline-offset: 2px;
 }
 
 .drv3-ledger-table .drv3-sort:focus-visible .drv3-sort-indicator {

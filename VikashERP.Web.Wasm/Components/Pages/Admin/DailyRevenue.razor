@@ -2,9 +2,11 @@
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @using VikashERP.Web.Wasm.Models
 @using VikashERP.Web.Wasm.Services
+@using VikashERP.Web.Wasm.Services.Interfaces
 @using VikashERP.SharedKernel.Enums
 @inject ISalesWebService SalesService
 @inject ICustomerWebService CustomerWebService
+@inject IExpenseWebService ExpenseWebService
 @inject INotificationService NotificationService
 @inject IJSRuntime JSRuntime
 @using OfficeOpenXml
@@ -374,7 +376,7 @@
                     <span class="drv3-eq-op">−</span>
                     <div class="drv3-eq-block">
                         <span class="drv3-eq-label">Daily Kharcha (Cash)</span>
-                        <span class="drv3-eq-val">@if (Loading) { <AppSkeleton Class="h-4 w-14" /> } else { <text>₹0.00</text> }</span>
+                        <span class="drv3-eq-val">@if (Loading) { <AppSkeleton Class="h-4 w-14" /> } else { <text>₹@Fmt(ReconKharchaCash)</text> }</span>
                     </div>
                     <span class="drv3-eq-op">=</span>
                     <div class="drv3-eq-block drv3-eq-result drv3-eq-result-cash">
@@ -402,7 +404,7 @@
                     <span class="drv3-eq-op">−</span>
                     <div class="drv3-eq-block">
                         <span class="drv3-eq-label">Daily Kharcha (A/C)</span>
-                        <span class="drv3-eq-val">@if (Loading) { <AppSkeleton Class="h-4 w-14" /> } else { <text>₹0.00</text> }</span>
+                        <span class="drv3-eq-val">@if (Loading) { <AppSkeleton Class="h-4 w-14" /> } else { <text>₹@Fmt(ReconKharchaBank)</text> }</span>
                     </div>
                     <span class="drv3-eq-op">=</span>
                     <div class="drv3-eq-block drv3-eq-result drv3-eq-result-bank">
@@ -430,9 +432,9 @@
 
     <!-- Audit Timestamp Footer -->
     <div class="drv3-page-footer">
-        <div>
-            <AppIcon Name="exchange" />
-            Last updated: @DateTime.Now.ToKolkataTime().ToString("dd MMM yyyy, hh:mm tt")
+        <div class="flex items-center gap-1.5">
+            <AppIcon Name="exchange" Size="14" />
+            <span>Last updated: @DateTime.Now.ToKolkataTime().ToString("dd MMM yyyy, hh:mm tt")</span>
         </div>
         <div>All amounts are in INR (₹)</div>
     </div>
@@ -526,6 +528,7 @@
 
     private List<InvoiceListDto> _invoices = new();
     private List<RecentCustomerPaymentDto> _payments = new();
+    private List<ExpenseListDto> _expenses = new();
     private DateTime? SelectedDate = DateTime.Today;
     private bool Loading = true;
     private string _searchQuery = "";
@@ -548,8 +551,13 @@
         Loading = true;
         try
         {
-            _invoices = await SalesService.GetInvoicesAsync();
-            _payments = await CustomerWebService.GetRecentPaymentsAsync();
+            var invoicesTask = SalesService.GetInvoicesAsync();
+            var paymentsTask = CustomerWebService.GetRecentPaymentsAsync();
+            var expensesTask = ExpenseWebService.GetExpensesAsync();
+            await Task.WhenAll(invoicesTask, paymentsTask, expensesTask);
+            _invoices = invoicesTask.Result;
+            _payments = paymentsTask.Result;
+            _expenses = expensesTask.Result;
         }
         catch (Exception ex)
         {
@@ -571,7 +579,8 @@
     }
 
     private List<InvoiceListDto> FilteredInvoices => _invoices
-        .Where(b => (!SelectedDate.HasValue || b.InvoiceDate.Date == SelectedDate.Value.Date) &&
+        .Where(b => b.Status == SalesInvoiceStatus.Approved &&
+                    (!SelectedDate.HasValue || b.InvoiceDate.ToKolkataTime().Date == SelectedDate.Value.Date) &&
                     (string.IsNullOrWhiteSpace(_searchQuery) ||
                      (b.InvoiceNumber != null && b.InvoiceNumber.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase)) ||
                      (b.CustomerName != null && b.CustomerName.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase))))
@@ -585,14 +594,19 @@
                      (p.PaymentMode != null && p.PaymentMode.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase))))
         .ToList();
 
+    private IEnumerable<ExpenseListDto> FilteredExpenses => _expenses
+        .Where(e => !SelectedDate.HasValue || e.ExpenseDate.ToKolkataTime().Date == SelectedDate.Value.Date);
+
 
     // ── Reconciliation computed properties ──
-    private decimal ReconInvCash   => FilteredInvoices.Sum(b => b.CashAmount);
-    private decimal ReconInvBank   => FilteredInvoices.Sum(b => b.BankAmount);
-    private decimal ReconQkCash    => FilteredPayments.Where(p => string.Equals(p.PaymentMode, "Cash", StringComparison.OrdinalIgnoreCase)).Sum(p => p.Amount);
-    private decimal ReconQkBank    => FilteredPayments.Where(p => !string.Equals(p.PaymentMode, "Cash", StringComparison.OrdinalIgnoreCase)).Sum(p => p.Amount);
-    private decimal ReconTotalCash => ReconInvCash + ReconQkCash;
-    private decimal ReconTotalBank => ReconInvBank + ReconQkBank;
+    private decimal ReconInvCash     => FilteredInvoices.Sum(b => b.CashAmount);
+    private decimal ReconInvBank     => FilteredInvoices.Sum(b => b.BankAmount);
+    private decimal ReconQkCash      => FilteredPayments.Where(p => string.Equals(p.PaymentMode, "Cash", StringComparison.OrdinalIgnoreCase)).Sum(p => p.Amount);
+    private decimal ReconQkBank      => FilteredPayments.Where(p => !string.Equals(p.PaymentMode, "Cash", StringComparison.OrdinalIgnoreCase)).Sum(p => p.Amount);
+    private decimal ReconKharchaCash => FilteredExpenses.Where(e => string.Equals(e.PaymentMode, "Cash", StringComparison.OrdinalIgnoreCase)).Sum(e => e.Amount);
+    private decimal ReconKharchaBank => FilteredExpenses.Where(e => !string.Equals(e.PaymentMode, "Cash", StringComparison.OrdinalIgnoreCase)).Sum(e => e.Amount);
+    private decimal ReconTotalCash   => ReconInvCash + ReconQkCash - ReconKharchaCash;
+    private decimal ReconTotalBank   => ReconInvBank + ReconQkBank - ReconKharchaBank;
     private decimal ReconTotalBill => FilteredInvoices.Sum(b => b.TotalAmount);
     private decimal ReconTotalDue  => FilteredInvoices.Sum(b => b.DueAmount);
 
