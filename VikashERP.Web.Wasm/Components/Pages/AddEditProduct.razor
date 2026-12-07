@@ -1,0 +1,543 @@
+@page "/products/add"
+@page "/products/edit/{Id:guid}"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using VikashERP.Web.Wasm.Models
+@using VikashERP.Web.Wasm.Models.Forms
+@using VikashERP.Web.Wasm.Services.Interfaces
+@using Blazored.FluentValidation
+@inject IProductWebService ProductService
+@inject ICategoryService CategoryService
+@inject INotificationService Snackbar
+@inject IFileUploadService FileUploadService
+@inject HttpClient ApiClient
+@inject NavigationManager NavigationManager
+
+<PageTitle>@(IsNew ? "New Product" : "Edit Product")</PageTitle>
+
+<div class="page-container">
+    <div class="hero-section erp-page-heading erp-heading-spaced">
+        <div class="hero-content">
+            <h1 class="hero-title">@(IsNew ? "New Product" : "Edit Product")</h1>
+            <p class="hero-subtitle">Define the product details and configure all its physical variants.</p>
+        </div>
+        <button class="btn-secondary" @onclick="NavigateBack">
+            <AppIcon Name="arrow-left" Size="18" Class="mr-2" />
+            Back to Catalog
+        </button>
+    </div>
+
+    @if (_isLoading)
+    {
+        <AppGrid Class="items-start gap-4 xl:grid-cols-[2fr_1fr]">
+            <div class="grid gap-4">
+                <AppFormSkeleton Label="Loading product details" Fields="6" LongField />
+                <AppTableSkeleton Label="Loading product variants" Columns="6" Rows="3" />
+            </div>
+            <div class="grid gap-3 rounded-lg border border-line bg-surface p-4" aria-hidden="true">
+                <AppSkeleton Class="h-5 w-36" />
+                <AppSkeleton Class="aspect-video w-full" />
+            </div>
+        </AppGrid>
+    }
+    else
+    {
+        <EditForm Model="@_productModel" OnValidSubmit="SaveProductAsync">
+            <FluentValidationValidator />
+            
+            <div class="form-grid">
+                <!-- Left Column: Product Details -->
+                <div class="glass-panel p-4 flex-col gap-4">
+                    <h3 class="section-title">Product Details</h3>
+                    
+                    <div class="form-group">
+                        <label class="form-label">Category</label>
+                        @{
+                            var selectOptions1 = new List<AppSelectOption>();
+                            selectOptions1.Add(AppSelectOption.From(Guid.Empty, "Select a category..."));
+                            foreach (var cat in _categories)
+                            {
+                                selectOptions1.Add(AppSelectOption.From(cat.Id, cat.Name));
+                            }
+                        }
+                        <AppSelect @bind-Value="_productModel.CategoryId" aria-label="Category" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" Options="@selectOptions1" />
+                        <ValidationMessage For="@(() => _productModel.CategoryId)" />
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Product Name</label>
+                        <InputText @bind-Value="_productModel.Name" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Product Name" placeholder="E.g. TMT Bars 550D" />
+                        <ValidationMessage For="@(() => _productModel.Name)" />
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">HSN Code</label>
+                        <InputText @bind-Value="_productModel.HsnCode" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="HSN Code" placeholder="Optional" />
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Selling Unit</label>
+                        @{
+                            var selectOptions2 = new List<AppSelectOption>();
+                            selectOptions2.Add(AppSelectOption.From(VikashERP.SharedKernel.Enums.RateOn.Kg, "Kg"));
+                            selectOptions2.Add(AppSelectOption.From(VikashERP.SharedKernel.Enums.RateOn.Pcs, "Pcs"));
+                        }
+                        <AppSelect @bind-Value="_productModel.SellingUnit" aria-label="Selling Unit" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" Options="@selectOptions2" />
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Product Image</label>
+                        <InputFile OnChange="OnMainImageSelected" accept=".png,.jpg,.jpeg" aria-label="Product image" class="block w-full text-sm text-ink file:mr-3 file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-2 file:font-medium file:text-white" />
+                        @if (!string.IsNullOrEmpty(_productModel.ProductImageUrl))
+                        {
+                            <div class="mt-3" style="position:relative; width:max-content;">
+                                <img src="@PreviewUrl(_productModel.ProductImageUrl)" alt="Product image" class="size-[120px] rounded-lg object-cover" />
+                                <button type="button" class="inline-grid size-8 place-items-center rounded-md text-danger-text hover:bg-canvas focus-visible:outline-2 focus-visible:outline-danger" aria-label="Remove product image" @onclick="RemoveImage"><AppIcon Name="close" Size="16" /></button>
+                            </div>
+                        }
+                    </div>
+
+                    <div class="form-group switch-group mt-2">
+                        <div class="switch-info">
+                            <label class="form-label mb-0">Active Status</label>
+                            <span class="form-helper">Toggle visibility across the system</span>
+                        </div>
+                        <input type="checkbox" @bind="_productModel.IsActive" aria-label="Active status" class="size-5 accent-primary" />
+                    </div>
+                </div>
+
+                <!-- Right Column: Variants -->
+                <div class="glass-panel p-4 flex-col gap-4">
+                    <div class="flex justify-between items-center">
+                        <h3 class="section-title mb-0">Product Variants</h3>
+                        <button type="button" class="btn-primary btn-sm" @onclick="AddVariant">
+                            <AppIcon Name="plus" Size="18" Class="mr-1" /> Add Variant
+                        </button>
+                    </div>
+
+                    @if (_productModel.Variants.Count == 0)
+                    {
+                        <div class="empty-state">
+                            <AppIcon Name="box" Size="18" />
+                            <p>No variants added yet. Click "Add Variant" to configure sizes and weights.</p>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="variants-table">
+                            <div class="vt-header">
+                                <div class="vt-cell">Size</div>
+                                <div class="vt-cell">Thickness</div>
+                                <div class="vt-cell">@(_productModel.SellingUnit == VikashERP.SharedKernel.Enums.RateOn.Kg ? "Alert Qty (Kg)" : "Alert Qty (Pcs)")</div>
+                                <div class="vt-cell" style="width: 50px;"></div>
+                            </div>
+                            @foreach (var variant in _productModel.Variants)
+                            {
+                                <div class="vt-row" @key="variant">
+                                    <div class="vt-cell">
+                                        <InputText @bind-Value="variant.Size" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Size" placeholder="e.g. 12mm" />
+                                    </div>
+                                    <div class="vt-cell">
+                                        <InputText @bind-Value="variant.Thickness" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Thickness" placeholder="e.g. 2.5mm" />
+                                    </div>
+                                    <div class="vt-cell">
+                                        <InputNumber @bind-Value="variant.AlertQtyPcs" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Alert quantity" min="0" />
+                                    </div>
+                                    <div class="vt-cell text-center">
+                                        <button type="button" class="inline-grid size-8 place-items-center rounded-md text-danger-text hover:bg-canvas focus-visible:outline-2 focus-visible:outline-danger" aria-label="Remove variant" @onclick="@(() => RemoveVariant(variant))"><AppIcon Name="trash" Size="16" /></button>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                        <ValidationMessage For="@(() => _productModel.Variants)" />
+                    }
+                </div>
+
+                <!-- Left Column (Bottom): Product Gallery -->
+                <div class="glass-panel p-4 flex-col gap-4 mt-4">
+                    <div class="flex justify-between items-center">
+                        <h3 class="section-title mb-0">Product Gallery</h3>
+                        <InputFile OnChange="OnGallerySelected" multiple accept=".png,.jpg,.jpeg" aria-label="Gallery images" class="block max-w-52 text-sm text-ink file:mr-2 file:rounded-md file:border-0 file:bg-primary file:px-2 file:py-2 file:font-medium file:text-white" />
+                    </div>
+
+                    @if (_productModel.SubImages.Count == 0)
+                    {
+                        <div class="empty-state" style="padding: 1.5rem 1rem;">
+                            <AppIcon Name="image" Size="18" />
+                            <p style="font-size: 0.85rem;">No gallery images. Add extra views here.</p>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="gallery-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 1rem;">
+                            @foreach (var subImage in _productModel.SubImages.OrderBy(s => s.DisplayOrder))
+                            {
+                                <div class="gallery-item" style="border: 1px solid var(--border); border-radius: 8px; padding: 0.5rem; background: var(--erp-canvas); position: relative;">
+                                    <img src="@PreviewUrl(subImage.ImageUrl)" alt="Product gallery image" class="mb-2 h-24 w-full rounded-lg object-cover" />
+                                    <button type="button" class="inline-grid size-8 place-items-center rounded-md text-danger-text hover:bg-canvas focus-visible:outline-2 focus-visible:outline-danger" aria-label="Remove gallery image" @onclick="@(() => RemoveGalleryImage(subImage))"><AppIcon Name="close" Size="16" /></button>
+                                    
+                                    <InputText @bind-Value="subImage.Description" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Image description" placeholder="Description" />
+                                    <InputNumber @bind-Value="subImage.DisplayOrder" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Order" min="1" />
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="form-actions mt-4">
+                <button type="submit" class="btn-primary" disabled="@_isSaving">
+                    @if (_isSaving)
+                    {
+                        <span class="inline-block size-4 animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-none" aria-hidden="true"></span>
+                        <span>Saving...</span>
+                    }
+                    else
+                    {
+                        <AppIcon Name="save" Size="18" Class="mr-2" />
+                        <span>Save Product</span>
+                    }
+                </button>
+            </div>
+        </EditForm>
+    }
+</div>
+
+<style>
+    .page-container { padding: 0.25rem; max-width: 1400px; margin: 0 auto; display: flex; flex-direction: column; gap: 1rem; }
+    
+    :root {
+        --primary: var(--color-primary);
+        --primary-hover: var(--color-primary-hover);
+        --surface: var(--erp-surface);
+        --text-main: var(--erp-ink);
+        --text-muted: var(--erp-muted);
+        --border: var(--erp-line);
+        --glass-bg: color-mix(in srgb, var(--erp-surface) 80%, transparent);
+    }
+
+    .glass-panel { background: var(--glass-bg); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid var(--border); box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05); border-radius: 16px; }
+    .p-4 { padding: 1.5rem; }
+    .flex-col { display: flex; flex-direction: column; }
+    .gap-4 { gap: 1rem; }
+    .mt-4 { margin-top: 1.5rem; }
+    .mt-2 { margin-top: 0.5rem; }
+    .mb-0 { margin-bottom: 0 !important; }
+    .flex { display: flex; }
+    .justify-between { justify-content: space-between; }
+    .items-center { align-items: center; }
+    .text-center { text-align: center; }
+
+    .hero-section { display: flex; justify-content: space-between; align-items: flex-end; }
+    .hero-title { font-weight: 700; color: var(--text-main); margin: 0 0 0.25rem 0; letter-spacing: -0.01em; }
+    .hero-subtitle { color: var(--text-muted); margin: 0; font-size: 1rem; max-width: 600px; }
+
+    .btn-primary { background: var(--primary); color: white; border: none; padding: 0.6rem 1.5rem; border-radius: 8px; font-weight: 600; font-size: 0.9rem; cursor: pointer; display: inline-flex; align-items: center; transition: all 0.2s; box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25); }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); transform: translateY(-1px); }
+    .btn-primary:disabled { opacity: 0.7; cursor: not-allowed; }
+    .btn-primary.btn-sm { padding: 0.4rem 1rem; font-size: 0.85rem; }
+    
+    .btn-secondary { background: transparent; color: var(--text-muted); border: 1px solid var(--border); padding: 0.6rem 1.5rem; border-radius: 8px; font-weight: 600; font-size: 0.9rem; cursor: pointer; display: flex; align-items: center; transition: all 0.2s; }
+    .btn-secondary:hover { background: var(--erp-canvas); color: var(--text-main); }
+
+    .form-grid { display: grid; grid-template-columns: 1fr 2fr; gap: 1.5rem; align-items: start; }
+    @@media (max-width: 992px) { .form-grid { grid-template-columns: 1fr; } }
+    
+    .section-title { font-size: 1.1rem; font-weight: 700; color: var(--text-main); border-bottom: 1px solid var(--border); padding-bottom: 0.75rem; margin-top: 0; margin-bottom: 1rem; }
+    
+    .form-group { margin-bottom: 1rem; }
+    .form-label { display: block; font-size: 0.85rem; font-weight: 600; color: var(--text-main); margin-bottom: 0.5rem; }
+    .switch-group { display: flex; justify-content: space-between; align-items: center; background: var(--erp-canvas); padding: 1rem; border-radius: 12px; border: 1px solid var(--border); }
+    .switch-info { display: flex; flex-direction: column; }
+    .form-helper { font-size: 0.75rem; color: var(--text-muted); }
+    
+    .variants-table { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--erp-canvas); }
+    .vt-header { display: flex; background: color-mix(in srgb, var(--color-primary) 5%, transparent); padding: 0.75rem; font-size: 0.8rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; border-bottom: 1px solid var(--border); }
+    .vt-row { display: flex; padding: 0.75rem; border-bottom: 1px solid var(--border); align-items: center; gap: 0.5rem; }
+    .vt-row:last-child { border-bottom: none; }
+    .vt-cell { flex: 1; min-width: 0; }
+    
+    .empty-state { text-align: center; padding: 3rem 1rem; border: 2px dashed var(--border); border-radius: 12px; color: var(--text-muted); }
+    .form-actions { display: flex; justify-content: flex-end; }
+</style>
+
+@code {
+    [Parameter]
+    public Guid? Id { get; set; }
+
+    private bool IsNew => !Id.HasValue;
+    private bool _isLoading = true;
+    private bool _isSaving = false;
+
+    private ProductFormModel _productModel = new();
+    private List<CategoryListDto> _categories = new();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _isLoading = true;
+        _productModel = new();
+        try
+        {
+            _categories = await CategoryService.GetCategoriesAsync() ?? new List<CategoryListDto>();
+            
+            if (!IsNew)
+            {
+                var product = await ProductService.GetProductByIdAsync(Id!.Value);
+                if (product != null)
+                {
+                    _productModel = new ProductFormModel
+                    {
+                        CategoryId = product.CategoryId,
+                        Name = product.Name,
+                        HsnCode = product.HsnCode,
+                        SellingUnit = product.SellingUnit,
+                        ProductImageUrl = product.ProductImageUrl,
+                        IsActive = product.IsActive,
+                        Variants = product.Variants.Select(v => new ProductVariantFormModel
+                        {
+                            Id = v.Id,
+                            Size = v.Size,
+                            Thickness = v.Thickness,
+                            UnitPcsToKg = v.UnitPcsToKg,
+                            AlertQtyPcs = v.AlertQtyPcs,
+                            IsActive = v.IsActive
+                        }).ToList(),
+                        SubImages = product.SubImages.Select(s => new ProductSubImageFormModel
+                        {
+                            Id = s.Id,
+                            ImageUrl = s.ImageUrl,
+                            Description = s.Description,
+                            DisplayOrder = s.DisplayOrder
+                        }).ToList()
+                    };
+                }
+                else
+                {
+                    Snackbar.Error("Product not found.");
+                    NavigateBack();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Error($"Error loading data: {ex.Message}");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private string? PreviewUrl(string? path)
+    {
+        if (path is not null && ApiClient.BaseAddress is not null &&
+            path.StartsWith("/uploads/", StringComparison.OrdinalIgnoreCase) &&
+            !path.StartsWith("/uploads/images/", StringComparison.OrdinalIgnoreCase))
+        {
+            return new Uri(ApiClient.BaseAddress, path).AbsoluteUri;
+        }
+
+        return path;
+    }
+
+    private void AddVariant()
+    {
+        _productModel.Variants.Add(new ProductVariantFormModel());
+    }
+
+    private void RemoveVariant(ProductVariantFormModel variant)
+    {
+        _productModel.Variants.Remove(variant);
+    }
+
+    private async Task UploadImage(IBrowserFile file)
+    {
+        if (file == null) return;
+        
+        var category = _categories.FirstOrDefault(c => c.Id == _productModel.CategoryId);
+        string folder = category?.Name ?? "Uncategorized";
+        
+        var validation = await FileUploadService.ValidateFileAsync(file);
+        if (!validation.IsValid)
+        {
+            Snackbar.Error(validation.ErrorMessage);
+            return;
+        }
+
+        try
+        {
+            var url = await FileUploadService.HandleFileUploadAsync(file, folder);
+            _productModel.ProductImageUrl = url;
+            Snackbar.Success("Image uploaded successfully.");
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Error($"Upload failed: {ex.Message}");
+        }
+    }
+
+    private void RemoveImage()
+    {
+        _productModel.ProductImageUrl = null;
+    }
+
+    private Task OnMainImageSelected(InputFileChangeEventArgs args) => UploadImage(args.File);
+
+    private Task OnGallerySelected(InputFileChangeEventArgs args)
+    {
+        if (args.FileCount > 10)
+        {
+            Snackbar.Warning("Choose up to 10 images at a time.");
+            return Task.CompletedTask;
+        }
+        return UploadGalleryImages(args.GetMultipleFiles(10));
+    }
+
+    private async Task UploadGalleryImages(IReadOnlyList<IBrowserFile> files)
+    {
+        if (files == null || files.Count == 0) return;
+        
+        var category = _categories.FirstOrDefault(c => c.Id == _productModel.CategoryId);
+        string folder = category?.Name ?? "Uncategorized";
+        
+        foreach (var file in files)
+        {
+            var validation = await FileUploadService.ValidateFileAsync(file);
+            if (!validation.IsValid)
+            {
+                Snackbar.Error($"{file.Name}: {validation.ErrorMessage}");
+                continue;
+            }
+
+            try
+            {
+                var url = await FileUploadService.HandleFileUploadAsync(file, folder);
+                var newOrder = _productModel.SubImages.Count > 0 ? _productModel.SubImages.Max(s => s.DisplayOrder) + 1 : 1;
+                _productModel.SubImages.Add(new ProductSubImageFormModel
+                {
+                    ImageUrl = url,
+                    DisplayOrder = newOrder
+                });
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Error($"{file.Name}: Upload failed - {ex.Message}");
+            }
+        }
+        Snackbar.Success("Gallery images uploaded.");
+    }
+
+    private void RemoveGalleryImage(ProductSubImageFormModel subImage)
+    {
+        _productModel.SubImages.Remove(subImage);
+    }
+
+    private async Task SaveProductAsync()
+    {
+        if (_isSaving) return;
+        if (_productModel.CategoryId == Guid.Empty)
+        {
+            Snackbar.Warning("Please select a category.");
+            return;
+        }
+
+        if (_productModel.Variants.Count == 0)
+        {
+            Snackbar.Warning("At least one variant is required.");
+            return;
+        }
+
+        _isSaving = true;
+        try
+        {
+            if (IsNew)
+            {
+                var createReq = new CreateProductDto
+                {
+                    CategoryId = _productModel.CategoryId,
+                    Name = _productModel.Name,
+                    HsnCode = _productModel.HsnCode,
+                    SellingUnit = _productModel.SellingUnit,
+                    ProductImageUrl = _productModel.ProductImageUrl,
+                    IsActive = _productModel.IsActive,
+                    Variants = _productModel.Variants.Select(v => new CreateProductVariantDto
+                    {
+                        Size = v.Size,
+                        Thickness = v.Thickness,
+                        UnitPcsToKg = v.UnitPcsToKg,
+                        AlertQtyPcs = v.AlertQtyPcs,
+                        IsActive = v.IsActive
+                    }).ToList(),
+                    SubImages = _productModel.SubImages.Select(s => new CreateProductSubImageDto
+                    {
+                        ImageUrl = s.ImageUrl,
+                        Description = s.Description,
+                        DisplayOrder = s.DisplayOrder
+                    }).ToList()
+                };
+
+                var result = await ProductService.CreateProductAsync(createReq);
+                if (result != null)
+                {
+                    Snackbar.Success("Product created successfully.");
+                    NavigateBack();
+                }
+                else
+                {
+                    Snackbar.Error("Failed to create product. Name might already exist.");
+                }
+            }
+            else
+            {
+                var updateReq = new UpdateProductDto
+                {
+                    CategoryId = _productModel.CategoryId,
+                    Name = _productModel.Name,
+                    HsnCode = _productModel.HsnCode,
+                    SellingUnit = _productModel.SellingUnit,
+                    ProductImageUrl = _productModel.ProductImageUrl,
+                    IsActive = _productModel.IsActive,
+                    Variants = _productModel.Variants.Select(v => new UpdateProductVariantDto
+                    {
+                        Id = v.Id,
+                        Size = v.Size,
+                        Thickness = v.Thickness,
+                        UnitPcsToKg = v.UnitPcsToKg,
+                        AlertQtyPcs = v.AlertQtyPcs,
+                        IsActive = v.IsActive
+                    }).ToList(),
+                    SubImages = _productModel.SubImages.Select(s => new UpdateProductSubImageDto
+                    {
+                        Id = s.Id,
+                        ImageUrl = s.ImageUrl,
+                        Description = s.Description,
+                        DisplayOrder = s.DisplayOrder
+                    }).ToList()
+                };
+
+                var result = await ProductService.UpdateProductAsync(Id!.Value, updateReq);
+                if (result != null)
+                {
+                    Snackbar.Success("Product updated successfully.");
+                    NavigateBack();
+                }
+                else
+                {
+                    Snackbar.Error("Failed to update product. Name might already exist.");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Error($"Error saving: {ex.Message}");
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private void NavigateBack()
+    {
+        NavigationManager.NavigateTo("/products");
+    }
+}

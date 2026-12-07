@@ -1,0 +1,149 @@
+@inherits LayoutComponentBase
+@inject IOrganizationBrandingService OrganizationBranding
+@inject IDarkModeService DarkModeService
+@implements IDisposable
+
+<div class="@(DarkModeService.IsDarkMode ? "dark" : null)">
+    <div class="grid min-h-dvh grid-cols-1 bg-canvas lg:grid-cols-2">
+        <aside class="hidden flex-col justify-between gap-10 bg-nav p-10 text-nav-text lg:flex xl:p-16"
+               style="@(OrganizationBranding.HasLoginBackgroundImage ? OrganizationBranding.AuthPanelStyle : null)">
+            <div class="flex items-center gap-3">
+                @if (!string.IsNullOrWhiteSpace(OrganizationBranding.LogoSrc))
+                {
+                    <img src="@OrganizationBranding.LogoSrc" alt="" class="h-12 w-12 rounded-lg bg-white p-1 object-contain" loading="eager" />
+                }
+                else
+                {
+                    <img src="@(OrganizationBranding.HasLoginBackgroundImage ? "images/brand/vikash-logo-black.svg" : "images/brand/vikash-logo-ivory.svg")"
+                         width="104" height="83" alt="Vikash Iron &amp; Steel"
+                         class="@(OrganizationBranding.HasLoginBackgroundImage ? "shrink-0 rounded-md bg-[#f7f3e9] p-2 object-contain" : "shrink-0 object-contain")" />
+                }
+                <div class="min-w-0">
+                    @if (!UsesDefaultWordmark)
+                    {
+                        <div class="text-sm font-semibold">@DisplayName</div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(OrganizationBranding.Current.Tagline))
+                    {
+                        <div class="text-sm text-nav-muted">@OrganizationBranding.Current.Tagline</div>
+                    }
+                </div>
+            </div>
+
+            <div class="max-w-md">
+                <div class="border-l-4 border-nav-muted pl-5">
+                    <p class="mb-3 text-xs font-semibold uppercase tracking-widest text-nav-text">Iron &amp; steel ERP</p>
+                    <p class="text-3xl font-semibold leading-tight tracking-tight">
+                        @(string.IsNullOrWhiteSpace(OrganizationBranding.Current.MetaTitle)
+                            ? "Manage your iron business smarter."
+                            : OrganizationBranding.Current.MetaTitle)
+                    </p>
+                    <p class="mt-3 text-sm leading-6 text-nav-muted">
+                        @(string.IsNullOrWhiteSpace(OrganizationBranding.Current.MetaDescription)
+                            ? "Billing, inventory, payroll and customer management in one place."
+                            : OrganizationBranding.Current.MetaDescription)
+                    </p>
+                </div>
+
+                <ul class="mt-8 space-y-3">
+                    <li class="@FeatureClass">
+                        <span class="@IconClass"><AppIcon Name="chart" /></span>
+                        <div>
+                            <div class="text-sm font-semibold">Real-time analytics</div>
+                            <div class="text-sm text-nav-muted">Track revenue, stock and customers</div>
+                        </div>
+                    </li>
+                    <li class="@FeatureClass">
+                        <span class="@IconClass"><AppIcon Name="box" /></span>
+                        <div>
+                            <div class="text-sm font-semibold">Smart inventory</div>
+                            <div class="text-sm text-nav-muted">Material catalog and stock alerts</div>
+                        </div>
+                    </li>
+                    <li class="@FeatureClass">
+                        <span class="@IconClass"><AppIcon Name="invoice" /></span>
+                        <div>
+                            <div class="text-sm font-semibold">Billing and ledger</div>
+                            <div class="text-sm text-nav-muted">Invoices, credit tracking and daily audits</div>
+                        </div>
+                    </li>
+                </ul>
+            </div>
+
+            <div class="text-xs text-nav-muted">@(OrganizationBranding.Current.CopyrightText ?? "Enterprise ERP")</div>
+        </aside>
+
+        <main class="relative flex min-w-0 flex-col items-center justify-center gap-6 px-4 pb-8 pt-20 sm:px-8">
+            <button type="button" aria-label="Dark mode" aria-pressed="@DarkModeService.IsDarkMode.ToString().ToLowerInvariant()" @onclick="ToggleDarkMode"
+                    class="absolute right-4 top-4 inline-grid min-h-11 min-w-11 place-items-center rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-primary dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">
+                <AppIcon Name="@(DarkModeService.IsDarkMode ? "sun" : "moon")" />
+            </button>
+
+            <div class="flex max-w-full items-center gap-3 text-slate-900 dark:text-slate-100 lg:hidden">
+                @if (!string.IsNullOrWhiteSpace(OrganizationBranding.LogoSrc))
+                {
+                    <img src="@OrganizationBranding.LogoSrc" alt="" class="h-10 w-10 rounded-md border border-slate-200 bg-white p-1 object-contain" loading="eager" />
+                }
+                else
+                {
+                    <img src="@MobileWordmarkSrc" width="90" height="72" alt="Vikash Iron &amp; Steel" class="shrink-0 object-contain" />
+                }
+                @if (!UsesDefaultWordmark)
+                {
+                    <div class="min-w-0 break-words text-sm font-semibold">@DisplayName</div>
+                }
+            </div>
+
+            <div class="w-full max-w-md rounded-xl border border-line bg-surface p-5 shadow-sm sm:p-8">
+                @Body
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(OrganizationBranding.Current.Email) || !string.IsNullOrWhiteSpace(OrganizationBranding.Current.WebsiteUrl))
+            {
+                <footer class="flex flex-wrap justify-center gap-4 text-sm text-slate-600 dark:text-nav-muted">
+                    @if (!string.IsNullOrWhiteSpace(OrganizationBranding.Current.Email))
+                    {
+                        <a href="mailto:@OrganizationBranding.Current.Email" class="hover:underline">Support</a>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(OrganizationBranding.Current.WebsiteUrl))
+                    {
+                        <a href="@OrganizationBranding.Current.WebsiteUrl" target="_blank" rel="noopener" class="hover:underline">Website</a>
+                    }
+                </footer>
+            }
+        </main>
+    </div>
+</div>
+
+@code {
+    private const string FeatureClass = "flex items-center gap-3 rounded-md border border-nav-divider bg-nav-selected p-3";
+    private const string IconClass = "inline-grid h-9 w-9 shrink-0 place-items-center rounded-md bg-nav text-nav-text";
+
+    private string DisplayName => string.IsNullOrWhiteSpace(OrganizationBranding.Current.DisplayName)
+        ? "Vikash Iron & Steel"
+        : OrganizationBranding.Current.DisplayName;
+
+    private bool UsesDefaultWordmark => string.IsNullOrWhiteSpace(OrganizationBranding.LogoSrc)
+        && DisplayName.Equals("Vikash Iron & Steel", StringComparison.OrdinalIgnoreCase);
+
+    private string MobileWordmarkSrc => DarkModeService.IsDarkMode
+        ? "images/brand/vikash-logo-ivory.svg"
+        : "images/brand/vikash-logo-black.svg";
+
+    protected override async Task OnInitializedAsync()
+    {
+        DarkModeService.OnChange += HandleThemeChanged;
+        OrganizationBranding.OnChange += HandleThemeChanged;
+        await Task.WhenAll(DarkModeService.InitializeAsync(), OrganizationBranding.InitializeAsync());
+    }
+
+    private void HandleThemeChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private Task ToggleDarkMode() => DarkModeService.ToggleAsync();
+
+    public void Dispose()
+    {
+        DarkModeService.OnChange -= HandleThemeChanged;
+        OrganizationBranding.OnChange -= HandleThemeChanged;
+    }
+}

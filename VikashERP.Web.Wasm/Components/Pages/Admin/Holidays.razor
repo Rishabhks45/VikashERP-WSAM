@@ -1,0 +1,985 @@
+@page "/admin/holidays"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@implements IAsyncDisposable
+@using System.Net.Http.Json
+@using VikashERP.Web.Wasm.Services.Interfaces
+@using VikashERP.Web.Wasm.Models
+@using VikashERP.Web.Wasm.Validation
+@inject IHolidayWebService HolidayWebService
+@inject INotificationService NotificationService
+@inject IJSRuntime JSRuntime
+
+<PageTitle>Holiday Calendar - The Iron Ledger</PageTitle>
+
+<style>
+    .calendar-container {
+        border: 1px solid var(--erp-line);
+        border-radius: 12px;
+        background: var(--erp-surface);
+        padding: 24px;
+        box-shadow: 0 4px 20px rgba(0,0,0,0.03);
+    }
+    
+    .calendar-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 24px;
+    }
+    
+    .calendar-title-section {
+        display: flex;
+        flex-direction: column;
+    }
+    
+    .calendar-eyebrow {
+        font-size: 0.65rem;
+        font-weight: 800;
+        letter-spacing: 1.5px;
+        text-transform: uppercase;
+        color: #475569;
+        margin-bottom: 4px;
+    }
+    
+    .calendar-month-year {
+        font-size: 1.5rem;
+        font-weight: 800;
+        color: var(--erp-ink);
+        letter-spacing: -0.5px;
+        margin: 0;
+    }
+    
+    .calendar-nav {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+    
+    .calendar-nav-btn {
+        border-radius: 8px !important;
+        border: 1px solid var(--erp-line) !important;
+        color: var(--erp-ink) !important;
+        background: var(--erp-surface) !important;
+        text-transform: none !important;
+        font-weight: 600 !important;
+    }
+    
+    .calendar-next-btn {
+        background: #00bfa5 !important;
+        color: white !important;
+        border-radius: 8px !important;
+        min-width: 40px !important;
+        width: 40px !important;
+        height: 40px !important;
+    }
+    
+    .calendar-grid {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: 8px;
+    }
+    
+    .calendar-day-header {
+        text-align: center;
+        font-size: 0.72rem;
+        font-weight: 800;
+        color: var(--erp-muted);
+        padding: 8px 0;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+        border-bottom: 2px solid var(--erp-line);
+        margin-bottom: 8px;
+    }
+    
+    .calendar-cell {
+        aspect-ratio: 1.15;
+        border: 1px solid var(--erp-line);
+        border-radius: 8px;
+        padding: 8px;
+        background: var(--erp-surface);
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-start;
+        gap: 6px;
+        transition: all 0.2s ease;
+        position: relative;
+        cursor: pointer;
+        min-height: 90px;
+    }
+    
+    .calendar-cell:hover {
+        border-color: var(--color-primary);
+        box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+    }
+    
+    .calendar-cell.today {
+        border: 2px solid var(--color-primary);
+        box-shadow: 0 4px 12px rgba(99, 102, 241, 0.12);
+    }
+    
+    .calendar-cell.empty {
+        background: var(--erp-canvas);
+        border-color: transparent;
+        cursor: default;
+        pointer-events: none;
+    }
+    
+    .calendar-day-number {
+        font-size: 0.85rem;
+        font-weight: 700;
+        color: var(--erp-ink);
+    }
+    
+    .calendar-cell.empty .calendar-day-number {
+        color: var(--erp-muted);
+    }
+    
+    .calendar-cell-events {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        overflow-y: auto;
+        flex-grow: 1;
+        max-height: 52px;
+    }
+    
+    .calendar-event-tag {
+        font-size: 0.62rem;
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        width: 100%;
+        text-align: left;
+    }
+    
+    .event-national {
+        background: #fee2e2;
+        color: #ef4444;
+        border: 1px solid #fca5a5;
+    }
+    
+    .event-regional {
+        background: #fef3c7;
+        color: #d97706;
+        border: 1px solid #fcd34d;
+    }
+    
+    .event-company {
+        background: #e0f2fe;
+        color: #0284c7;
+        border: 1px solid #bae6fd;
+    }
+    
+    .calendar-legend {
+        display: flex;
+        gap: 16px;
+        margin-top: 16px;
+        padding-top: 16px;
+        border-top: 1px solid var(--erp-line);
+    }
+    
+    .legend-item {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: var(--erp-muted);
+    }
+    
+    .legend-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        display: inline-block;
+    }
+    
+    .legend-dot.national { background: #ef4444; }
+    .legend-dot.regional { background: #d97706; }
+    .legend-dot.company { background: #0284c7; }
+    
+    @@media screen and (max-width: 600px) {
+        .calendar-container { padding: 10px; }
+        .calendar-header { flex-wrap: wrap; gap: 8px; }
+        .calendar-grid { gap: 3px; }
+        .calendar-cell { min-height: 56px; padding: 2px; width: 100%; }
+        .calendar-day-header { font-size: .58rem; letter-spacing: 0; }
+        .calendar-legend { flex-wrap: wrap; gap: 8px; }
+    }
+
+    /* Right Panel Cards */
+    .right-card {
+        border: 1px solid var(--erp-line);
+        border-radius: 12px;
+        background: var(--erp-surface);
+        padding: 20px;
+        margin-bottom: 16px;
+        box-shadow: 0 4px 20px rgba(0,0,0,0.03);
+    }
+    
+    .right-card-title {
+        font-size: 0.72rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        color: var(--erp-muted);
+        margin-bottom: 16px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+    
+    .add-btn {
+        background: #4f46e5 !important;
+        color: white !important;
+        font-weight: 700 !important;
+        border-radius: 8px !important;
+        height: 40px !important;
+        text-transform: none !important;
+    }
+    
+    /* Upcoming holidays list */
+    .upcoming-list {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        max-height: 480px;
+        overflow-y: auto;
+        padding-right: 4px;
+    }
+    
+    .upcoming-item {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px;
+        border-radius: 8px;
+        border: 1px solid var(--erp-line);
+        background: var(--erp-surface);
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+    
+    .upcoming-item:hover {
+        background: var(--erp-canvas);
+        border-color: var(--color-primary);
+    }
+    
+    .date-badge {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        width: 44px;
+        height: 44px;
+        border-radius: 8px;
+        border: 1px solid var(--erp-line);
+        background: var(--erp-canvas);
+        flex-shrink: 0;
+    }
+    
+    .date-badge-day {
+        font-size: 0.95rem;
+        font-weight: 800;
+        color: var(--erp-ink);
+        line-height: 1.1;
+    }
+    
+    .date-badge-month {
+        font-size: 0.65rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        color: var(--erp-muted);
+    }
+    
+    .upcoming-info {
+        display: flex;
+        flex-direction: column;
+        flex-grow: 1;
+        min-width: 0;
+    }
+    
+    .upcoming-name {
+        font-size: 0.85rem;
+        font-weight: 700;
+        color: var(--erp-ink);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    
+    .upcoming-chip {
+        display: inline-block;
+        font-size: 0.6rem;
+        font-weight: 700;
+        padding: 1px 6px;
+        border-radius: 4px;
+        margin-top: 4px;
+        width: fit-content;
+    }
+    
+    .upcoming-chip.national {
+        background: #fee2e2;
+        color: #ef4444;
+    }
+    
+    .upcoming-chip.regional {
+        background: #fef3c7;
+        color: #d97706;
+    }
+    
+    .upcoming-chip.company {
+        background: #e0f2fe;
+        color: #0284c7;
+    }
+</style>
+
+<div class="grid gap-3">
+    @if (_loading)
+    {
+        <AppGrid Class="gap-4 xl:grid-cols-3">
+            <section class="min-w-0 rounded-xl border border-line bg-surface p-3 sm:p-6 xl:col-span-2" role="status">
+                <span class="sr-only">Loading holiday calendar</span>
+                <div class="mb-4 flex flex-wrap justify-between gap-3" aria-hidden="true">
+                    <div class="space-y-2"><AppSkeleton Class="h-3 w-28" /><AppSkeleton Class="h-6 w-36" /></div>
+                    <AppSkeleton Class="h-10 w-36" />
+                </div>
+                <AppGrid Class="grid-cols-7 gap-1 sm:gap-2">
+                    @for (var weekday = 0; weekday < 7; weekday++)
+                    {
+                        <AppSkeleton Class="h-4 w-full" />
+                    }
+                    @for (var day = 0; day < 35; day++)
+                    {
+                        <AppSkeleton Class="h-14 w-full sm:h-20" />
+                    }
+                </AppGrid>
+            </section>
+            <div class="grid content-start gap-3" aria-hidden="true">
+                <div class="grid gap-3 rounded-lg border border-line bg-surface p-4">
+                    <AppSkeleton Class="h-5 w-36" />
+                    <AppSkeleton Class="h-11 w-full" />
+                    <AppSkeleton Class="h-11 w-full" />
+                </div>
+                <div class="grid gap-3 rounded-lg border border-line bg-surface p-4">
+                    <AppSkeleton Class="h-5 w-24" /><AppSkeleton Class="h-9 w-full" />
+                </div>
+            </div>
+        </AppGrid>
+    }
+    else
+    {
+        <div class="grid min-w-0 gap-4 xl:grid-cols-3">
+            <!-- Left Side: Calendar Grid -->
+            <section class="min-w-0 xl:col-span-2" aria-label="Holiday calendar">
+                <div class="calendar-container">
+                    <div class="calendar-header erp-page-heading erp-heading-spaced">
+                        <div class="calendar-title-section">
+                            <span class="calendar-eyebrow">Holiday Calendar</span>
+                            <h1 class="calendar-month-year">@_currentMonth.ToString("MMMM yyyy")</h1>
+                        </div>
+                        <div class="calendar-nav">
+                            <button type="button" class="calendar-nav-btn grid size-10 place-items-center" aria-label="Previous month" @onclick="PrevMonth"><AppIcon Name="chevron" Class="rotate-90" /></button>
+                            <AppButton Secondary OnClick="GoToToday">Today</AppButton>
+                            <button type="button" class="grid size-10 place-items-center rounded-md bg-primary text-white hover:bg-primary-hover" aria-label="Next month" @onclick="NextMonth"><AppIcon Name="chevron" Class="-rotate-90" /></button>
+                        </div>
+                    </div>
+                    
+                    <div class="calendar-grid">
+                        <!-- Day Headers -->
+                        <div class="calendar-day-header">Sun</div>
+                        <div class="calendar-day-header">Mon</div>
+                        <div class="calendar-day-header">Tue</div>
+                        <div class="calendar-day-header">Wed</div>
+                        <div class="calendar-day-header">Thu</div>
+                        <div class="calendar-day-header">Fri</div>
+                        <div class="calendar-day-header">Sat</div>
+                        
+                        <!-- Day Cells -->
+                        @foreach (var cell in GetCalendarDays())
+                        {
+                            @if (cell.IsEmpty)
+                            {
+                                <div class="calendar-cell empty">
+                                    <span class="calendar-day-number"></span>
+                                </div>
+                            }
+                            else
+                            {
+                                var isToday = cell.Date.Date == DateTime.Today.Date;
+                                <button type="button" class="calendar-cell @(isToday ? "today" : "")" aria-label="@cell.Date.ToString("dddd, dd MMMM yyyy")" @onclick="() => OnDayClick(cell)">
+                                    <span class="calendar-day-number">@cell.DayNumber</span>
+                                    <div class="calendar-cell-events">
+                                        @foreach (var h in cell.Holidays)
+                                        {
+                                            var cat = GetCategory(h);
+                                            <div class="calendar-event-tag @($"event-{cat.ToLowerInvariant()}")" title="@h.Name - @cat Holiday">
+                                                @h.Name
+                                            </div>
+                                        }
+                                    </div>
+                                </button>
+                            }
+                        }
+                    </div>
+                    
+                    <div class="calendar-legend">
+                        <div class="legend-item">
+                            <span class="legend-dot national"></span> National
+                        </div>
+                        <div class="legend-item">
+                            <span class="legend-dot regional"></span> Regional
+                        </div>
+                        <div class="legend-item">
+                            <span class="legend-dot company"></span> Company
+                        </div>
+                    </div>
+                </div>
+            </section>
+            
+            <!-- Right Side: Form and Upcoming List -->
+            <section class="min-w-0" aria-label="Add or edit holidays">
+                <!-- Add Holiday Card -->
+                <div class="right-card">
+                    <div class="right-card-title">
+                        <AppIcon Name="plus" />
+                        <span>Add Holiday</span>
+                    </div>
+                    <EditForm Model="@_inlineModel" OnValidSubmit="SaveInlineHolidayAsync" novalidate>
+                        <FluentValidationValidator />
+                        <div class="grid gap-3">
+                            <div><div class="grid gap-1 text-sm font-medium text-ink"><span>Date</span><AppDatePicker @bind-Value="_inlineModel.Date" class="w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary"  aria-label="Date" /></div>
+                                    <ValidationMessage For="@(() => _inlineModel.Date)" />
+                                </div>
+                            <div><label class="grid gap-1 text-sm font-medium text-ink">Holiday Name<InputText @bind-Value="_inlineModel.Name" class="w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary" /></label>
+                                    <ValidationMessage For="@(() => _inlineModel.Name)" />
+                                </div>
+                            
+                            <div class="grid gap-1 text-sm font-medium text-ink">Category
+                                @{
+                                    var selectOptions1 = new List<AppSelectOption>();
+                                    selectOptions1.Add(AppSelectOption.From("National", "National"));
+                                    selectOptions1.Add(AppSelectOption.From("Regional", "Regional"));
+                                    selectOptions1.Add(AppSelectOption.From("Company", "Company"));
+                                }
+                                <AppSelect @bind-Value="_inlineModel.Category" class="w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary" aria-label="Category" Options="@selectOptions1" />
+</div>
+                            
+                            <label class="flex items-center gap-2 text-sm text-ink"><input type="checkbox" @bind="_inlineModel.IsRecurring" class="size-4 accent-primary" /> Repeats Annually</label>
+                            
+                            <AppButton Type="submit" Loading="_inlineSaving">
+                                @(_inlineSaving ? "Adding..." : "Add to calendar")
+                            </AppButton>
+                        </div>
+                    </EditForm>
+                </div>
+                
+                <!-- Upcoming List Card -->
+                <div class="right-card">
+                    <div class="right-card-title">
+                        <AppIcon Name="calendar" />
+                        <span>Upcoming This Year</span>
+                    </div>
+                    <div class="upcoming-list">
+                        @if (!UpcomingHolidays.Any())
+                        {
+                            <p class="py-4 text-center text-sm text-muted">No upcoming holidays this year</p>
+                        }
+                        else
+                        {
+                            @foreach (var h in UpcomingHolidays)
+                            {
+                                var cat = GetCategory(h);
+                                <button type="button" class="upcoming-item w-full text-left" @onclick="() => OpenEditDrawer(h)">
+                                    <div class="date-badge">
+                                        <span class="date-badge-day">@h.Date.Day</span>
+                                        <span class="date-badge-month">@h.Date.ToString("MMM")</span>
+                                    </div>
+                                    <div class="upcoming-info">
+                                        <span class="upcoming-name">@h.Name</span>
+                                        <span class="upcoming-chip @cat.ToLowerInvariant()">@cat</span>
+                                    </div>
+                                </button>
+                            }
+                        }
+                    </div>
+                </div>
+            </section>
+        </div>
+    }
+</div>
+
+<!-- Slide-out Creation & Edit Drawer -->
+@if (_drawerOpen)
+{
+    <div class="email-slide-overlay @(_drawerClosing ? "fade-out" : "fade-in")" @onclick="CloseDrawer">
+        <div class="email-slide-panel @(_drawerClosing ? "slide-out-right" : "slide-in-right")" @onclick:stopPropagation="true">
+            <div class="email-slide-panel-inner">
+                <div class="et-drawer-header">
+                    <div class="et-drawer-header-main">
+                        <div class="et-drawer-header-icon">
+                            <AppIcon Name="calendar" />
+                        </div>
+                        <div class="et-drawer-header-copy">
+                            <h2 class="et-drawer-header-title">@(_isNewHoliday ? "Log Holiday" : "Modify Holiday details")</h2>
+                            <p class="et-drawer-header-sub">
+                                @(_isNewHoliday ? "Add a new calendar closure/holiday." : "Update details for this holiday configuration.")
+                            </p>
+                        </div>
+                    </div>
+                    <button type="button" class="et-drawer-close" aria-label="Close panel" @onclick="CloseDrawer">
+                        <AppIcon Name="close" />
+                    </button>
+                </div>
+
+                <div class="email-slide-panel-main">
+                    <EditForm Model="@_editModel" OnValidSubmit="SaveHolidayAsync" Class="email-slide-panel-form" novalidate>
+                        <FluentValidationValidator />
+                        <div class="email-slide-panel-body" tabindex="-1">
+                            <div class="grid gap-3">
+                                <div><label class="grid gap-1 text-sm font-medium text-ink">Holiday Name *<InputText @bind-Value="_editModel.Name" class="w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary" /></label>
+                                    <ValidationMessage For="@(() => _editModel.Name)" />
+                                </div>
+
+                                <div><div class="grid gap-1 text-sm font-medium text-ink"><span>Holiday Date *</span><AppDatePicker @bind-Value="_editModel.Date" class="w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary"  aria-label="Holiday date" /></div>
+                                    <ValidationMessage For="@(() => _editModel.Date)" />
+                                </div>
+
+                                <div class="grid gap-1 text-sm font-medium text-ink">Category
+                                @{
+                                    var selectOptions2 = new List<AppSelectOption>();
+                                    selectOptions2.Add(AppSelectOption.From("National", "National"));
+                                    selectOptions2.Add(AppSelectOption.From("Regional", "Regional"));
+                                    selectOptions2.Add(AppSelectOption.From("Company", "Company"));
+                                }
+                                <AppSelect @bind-Value="_editModel.Category" class="w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary" aria-label="Category" Options="@selectOptions2" />
+</div>
+
+                                <label class="flex items-center gap-2 text-sm text-ink"><input type="checkbox" @bind="_editModel.IsRecurring" class="size-4 accent-primary" /> Repeats Annually (Recurring)</label>
+
+                                <div><label class="grid gap-1 text-sm font-medium text-ink">Remarks / Descriptions<InputTextArea @bind-Value="_editModel.Description" class="w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary" /></label>
+                                    <ValidationMessage For="@(() => _editModel.Description)" />
+                                </div>
+
+                                <label class="flex items-center gap-2 text-sm text-ink"><input type="checkbox" @bind="_editModel.IsActive" class="size-4 accent-primary" /> Is Active</label>
+                            </div>
+                        </div>
+
+                        <div class="email-slide-panel-footer">
+                            <div class="flex flex-wrap justify-end gap-2">
+                                <AppButton Secondary Disabled="_saving" OnClick="CloseDrawer">Cancel</AppButton>
+                                @if (!_isNewHoliday)
+                                {
+                                    <AppButton Secondary Disabled="_saving" OnClick="@(() => ConfirmDeleteAsync())">Delete</AppButton>
+                                }
+                                <span class="grow"></span>
+                                <AppButton Type="submit" Loading="_saving">
+                                    @(_saving ? "Processing..." : (_isNewHoliday ? "Save Holiday" : "Update Holiday"))
+                                </AppButton>
+                            </div>
+                        </div>
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<ConfirmationModal IsVisible="@_showDeleteModal"
+                   Title="Delete Holiday"
+                   Message="Are you sure you want to permanently delete this holiday?"
+                   SubMessage="@($"{_holidayToDelete?.Name} on {_holidayToDelete?.Date.ToString("dd MMM yyyy")}")"
+                   ConfirmButtonText="Delete Holiday"
+                   CancelButtonText="Cancel"
+                   IsProcessing="@_deletingProcess"
+                   ProcessingText="Deleting..."
+                   OnConfirm="ExecuteDeleteAsync"
+                   OnCancel="CancelDelete" />
+
+@code {
+    private List<HolidayDto> _holidays = [];
+    private DateTime _currentMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private bool _loading = true;
+    private bool _saving = false;
+    private bool _inlineSaving = false;
+
+    private bool _drawerOpen = false;
+    private bool _drawerClosing = false;
+    private bool _bodyScrollLocked = false;
+    private bool _isNewHoliday = true;
+    private HolidayFormModel _editModel = new();
+    private HolidayFormModel _inlineModel = new() { Date = DateOnly.FromDateTime(DateTime.Today), Category = "Regional" };
+    private Guid _editingHolidayId;
+
+    private bool _showDeleteModal = false;
+    private bool _deletingProcess = false;
+    private HolidayDto? _holidayToDelete = null;
+
+    private IEnumerable<HolidayDto> UpcomingHolidays => _holidays
+        .Where(h => h.Date >= DateOnly.FromDateTime(DateTime.Today))
+        .OrderBy(h => h.Date)
+        .Take(15);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadHolidaysAsync();
+    }
+
+    private async Task LoadHolidaysAsync()
+    {
+        _loading = true;
+        StateHasChanged();
+        try
+        {
+            _holidays = await HolidayWebService.GetHolidaysAsync();
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Error($"Failed to fetch holidays: {ex.Message}");
+        }
+        finally
+        {
+            _loading = false;
+            StateHasChanged();
+        }
+    }
+
+    private List<CalendarDay> GetCalendarDays()
+    {
+        var days = new List<CalendarDay>();
+        var firstDayOfMonth = new DateTime(_currentMonth.Year, _currentMonth.Month, 1);
+        int firstDayOfWeek = (int)firstDayOfMonth.DayOfWeek;
+        int daysInMonth = DateTime.DaysInMonth(_currentMonth.Year, _currentMonth.Month);
+        
+        for (int i = 0; i < firstDayOfWeek; i++)
+        {
+            days.Add(new CalendarDay { IsEmpty = true });
+        }
+        
+        for (int day = 1; day <= daysInMonth; day++)
+        {
+            var date = new DateTime(_currentMonth.Year, _currentMonth.Month, day);
+            var dayHolidays = _holidays.Where(h => h.Date == DateOnly.FromDateTime(date)).ToList();
+            
+            days.Add(new CalendarDay
+            {
+                IsEmpty = false,
+                DayNumber = day,
+                Date = date,
+                Holidays = dayHolidays
+            });
+        }
+        
+        while (days.Count % 7 != 0)
+        {
+            days.Add(new CalendarDay { IsEmpty = true });
+        }
+        
+        return days;
+    }
+
+    private void PrevMonth()
+    {
+        _currentMonth = _currentMonth.AddMonths(-1);
+    }
+
+    private void NextMonth()
+    {
+        _currentMonth = _currentMonth.AddMonths(1);
+    }
+
+    private void GoToToday()
+    {
+        _currentMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+    }
+
+    private void OnDayClick(CalendarDay cell)
+    {
+        if (cell.IsEmpty) return;
+        
+        if (cell.Holidays.Any())
+        {
+            OpenEditDrawer(cell.Holidays.First());
+        }
+        else
+        {
+            _inlineModel.Date = DateOnly.FromDateTime(cell.Date);
+            NotificationService.Success($"Selected date: {cell.Date.ToString("dd MMM yyyy")}. Fill name and click Add on the right.");
+        }
+    }
+
+    private string GetCategory(HolidayDto h)
+    {
+        if (h.Description != null && h.Description.StartsWith("["))
+        {
+            var closeIndex = h.Description.IndexOf("]");
+            if (closeIndex > 1)
+            {
+                return h.Description.Substring(1, closeIndex - 1);
+            }
+        }
+        return GetHolidayCategory(h.Name);
+    }
+
+    private string GetDisplayDescription(HolidayDto h)
+    {
+        if (h.Description != null && h.Description.StartsWith("["))
+        {
+            var closeIndex = h.Description.IndexOf("]");
+            if (closeIndex > 1)
+            {
+                return h.Description.Substring(closeIndex + 1).Trim();
+            }
+        }
+        return h.Description ?? "";
+    }
+
+    private string GetHolidayCategory(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return "Regional";
+
+        var n = name.ToLowerInvariant();
+        if (n.Contains("audit") || n.Contains("company") || n.Contains("maintenance") || n.Contains("shutdown") || n.Contains("office") || n.Contains("meeting"))
+            return "Company";
+
+        if (n.Contains("republic") || n.Contains("independence") || n.Contains("gandhi") || n.Contains("holi") || n.Contains("diwali") || n.Contains("eid") || n.Contains("christmas") || n.Contains("national"))
+            return "National";
+
+        return "Regional";
+    }
+
+    private void OpenEditDrawer(HolidayDto holiday)
+    {
+        _editModel = new HolidayFormModel
+        {
+            Name = holiday.Name,
+            Date = holiday.Date,
+            IsRecurring = holiday.IsRecurring,
+            Description = GetDisplayDescription(holiday),
+            IsActive = holiday.IsActive,
+            Category = GetCategory(holiday)
+        };
+        _editingHolidayId = holiday.Id;
+        _isNewHoliday = false;
+        _drawerOpen = true;
+    }
+
+    private async Task CloseDrawer()
+    {
+        if (_drawerClosing)
+            return;
+
+        _drawerClosing = true;
+        StateHasChanged();
+        await Task.Delay(300);
+        _drawerOpen = false;
+        _drawerClosing = false;
+        _editModel = new HolidayFormModel();
+    }
+
+    private async Task SaveInlineHolidayAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_inlineModel.Name))
+        {
+            NotificationService.Warning("Holiday name is required.");
+            return;
+        }
+        if (!_inlineModel.Date.HasValue)
+        {
+            NotificationService.Warning("Holiday date is required.");
+            return;
+        }
+
+        _inlineSaving = true;
+        StateHasChanged();
+        try
+        {
+            var request = new CreateHolidayDto
+            {
+                Name = _inlineModel.Name,
+                Date = _inlineModel.Date.Value,
+                IsRecurring = _inlineModel.IsRecurring,
+                Description = $"[{_inlineModel.Category}]".Trim()
+            };
+
+            var response = await HolidayWebService.CreateHolidayAsync(request);
+            if (response != null)
+            {
+                NotificationService.Success("Holiday added successfully.");
+                _inlineModel = new HolidayFormModel { Date = DateOnly.FromDateTime(DateTime.Today), Category = "Regional" };
+                await LoadHolidaysAsync();
+            }
+            else
+            {
+                NotificationService.Error("Failed to record holiday.");
+            }
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Error($"API Error: {ex.Message}");
+        }
+        finally
+        {
+            _inlineSaving = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task SaveHolidayAsync()
+    {
+        _saving = true;
+        StateHasChanged();
+        try
+        {
+            var desc = $"[{_editModel.Category}] {(_editModel.Description ?? "")}".Trim();
+            
+            if (_isNewHoliday)
+            {
+                var request = new CreateHolidayDto
+                {
+                    Name = _editModel.Name,
+                    Date = _editModel.Date ?? DateOnly.FromDateTime(DateTime.Today),
+                    IsRecurring = _editModel.IsRecurring,
+                    Description = desc
+                };
+
+                var response = await HolidayWebService.CreateHolidayAsync(request);
+                if (response != null)
+                {
+                    NotificationService.Success("Holiday created successfully.");
+                    _drawerOpen = false;
+                    await LoadHolidaysAsync();
+                }
+                else
+                {
+                    NotificationService.Error("Failed to record holiday.");
+                }
+            }
+            else
+            {
+                var request = new UpdateHolidayDto
+                {
+                    Name = _editModel.Name,
+                    Date = _editModel.Date ?? DateOnly.FromDateTime(DateTime.Today),
+                    IsRecurring = _editModel.IsRecurring,
+                    Description = desc,
+                    IsActive = _editModel.IsActive
+                };
+
+                var success = await HolidayWebService.UpdateHolidayAsync(_editingHolidayId, request);
+                if (success)
+                {
+                    NotificationService.Success("Holiday details updated.");
+                    _drawerOpen = false;
+                    await LoadHolidaysAsync();
+                }
+                else
+                {
+                    NotificationService.Error("Failed to update holiday.");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Error($"API Error: {ex.Message}");
+        }
+        finally
+        {
+            _saving = false;
+            StateHasChanged();
+        }
+    }
+
+    private void ConfirmDeleteAsync()
+    {
+        var h = _holidays.FirstOrDefault(x => x.Id == _editingHolidayId);
+        if (h != null)
+        {
+            _holidayToDelete = h;
+            _showDeleteModal = true;
+        }
+    }
+
+    private void ConfirmDeleteAsync(HolidayDto holiday)
+    {
+        _holidayToDelete = holiday;
+        _showDeleteModal = true;
+    }
+
+    private void CancelDelete()
+    {
+        _showDeleteModal = false;
+        _holidayToDelete = null;
+    }
+
+    private async Task ExecuteDeleteAsync()
+    {
+        if (_holidayToDelete is null) return;
+        _deletingProcess = true;
+        StateHasChanged();
+        try
+        {
+            var success = await HolidayWebService.DeleteHolidayAsync(_holidayToDelete.Id);
+            if (success)
+            {
+                NotificationService.Success("Holiday removed from calendar.");
+                _showDeleteModal = false;
+                _drawerOpen = false; // Close drawer if deleting from within it
+                _holidayToDelete = null;
+                await LoadHolidaysAsync();
+            }
+            else
+            {
+                NotificationService.Error("Failed to delete holiday.");
+            }
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Error($"API execution error: {ex.Message}");
+        }
+        finally
+        {
+            _deletingProcess = false;
+            StateHasChanged();
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var shouldLock = _drawerOpen && !_drawerClosing;
+        if (shouldLock == _bodyScrollLocked)
+            return;
+
+        _bodyScrollLocked = shouldLock;
+        await JSRuntime.InvokeVoidAsync("eval", shouldLock
+            ? "document.documentElement.classList.add('email-panel-open');document.body.classList.add('email-panel-open')"
+            : "document.documentElement.classList.remove('email-panel-open');document.body.classList.remove('email-panel-open')");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (!_bodyScrollLocked)
+            return;
+
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("eval", "document.documentElement.classList.remove('email-panel-open');document.body.classList.remove('email-panel-open')");
+        }
+        catch
+        {
+            // Ignored if JS runtime is disconnected during disposal
+        }
+    }
+
+    private class CalendarDay
+    {
+        public bool IsEmpty { get; set; }
+        public int DayNumber { get; set; }
+        public DateTime Date { get; set; }
+        public List<HolidayDto> Holidays { get; set; } = new();
+    }
+}

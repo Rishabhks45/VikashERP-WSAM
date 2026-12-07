@@ -1,0 +1,225 @@
+@page "/purchases"
+@using VikashERP.Web.Wasm.Models
+@using VikashERP.Web.Wasm.Services.Interfaces
+@using VikashERP.SharedKernel.Enums
+@inject IPurchaseWebService PurchaseService
+@inject INotificationService NotificationService
+
+<PageTitle>Purchase Entries</PageTitle>
+
+<section class="space-y-3">
+    <PageHeader Title="Purchase Entries" Section="Purchasing" Description="Manage incoming stock and supplier invoices.">
+        <Actions>
+        <a href="purchases/new" class="@PrimaryAction">
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
+            New purchase entry
+        </a>
+        </Actions>
+    </PageHeader>
+
+    @if (_loadFailed)
+    {
+        <div class="@("space-y-2 p-5" + PanelClass)" role="alert">
+            <p class="text-sm text-red-700 dark:text-red-300">Purchase entries could not be loaded.</p>
+            <button type="button" class="@QuietAction" @onclick="LoadPurchasesAsync">Retry</button>
+        </div>
+    }
+    else
+    {
+        var rows = FilteredPurchases;
+        <section aria-labelledby="purchase-register-title" class="@PanelClass" aria-busy="@_loading.ToString().ToLowerInvariant()">
+            <div class="flex flex-wrap items-start justify-between gap-3 border-b border-line px-3 py-3 sm:items-center sm:px-4">
+                <div>
+                    <h2 id="purchase-register-title" class="text-sm font-semibold text-ink">Purchase register</h2>
+                    @if (_loading)
+                    {
+                        <AppSkeleton Class="mt-1 h-4 w-24" />
+                    }
+                    else
+                    {
+                        <p class="mt-1 text-xs text-muted" role="status">@rows.Count of @_purchases.Count entries</p>
+                    }
+                </div>
+                <div class="flex w-full flex-wrap gap-2 sm:w-auto">
+                    <label for="purchase-search" class="sr-only">Search purchase entries</label>
+                    <input id="purchase-search" type="search" class="@("min-w-0" + InputClass)" placeholder="Entry, invoice or supplier" @bind="_query" @bind:event="oninput" />
+                    <label for="purchase-status" class="sr-only">Purchase status</label>
+                    @{
+                        var selectOptions1 = new List<AppSelectOption>();
+                        selectOptions1.Add(AppSelectOption.From("","All statuses"));
+                        selectOptions1.Add(AppSelectOption.From("Draft","Draft"));
+                        selectOptions1.Add(AppSelectOption.From("Approved","Approved"));
+                        selectOptions1.Add(AppSelectOption.From("Cancelled","Cancelled"));
+                    }
+                    <AppSelect id="purchase-status" class="@InputClass" @bind-Value="_status" Options="@selectOptions1" />
+                    @if (HasFilters)
+                    {
+                        <button type="button" class="@QuietAction" @onclick="ClearFilters">Clear</button>
+                    }
+                </div>
+            </div>
+
+            <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Purchase entries table">
+                <table class="erp-table w-full min-w-[47rem] text-left text-sm">
+                    <thead class="bg-canvas text-ink">
+                        <tr>
+                            <th scope="col" class="@HeaderCell">Entry no.</th>
+                            <th scope="col" class="@HeaderCell">Date</th>
+                            <th scope="col" class="@HeaderCell">Supplier</th>
+                            <th scope="col" class="@HeaderCell">Invoice no.</th>
+                            <th scope="col" class="@($"{HeaderCell} text-right")">Amount</th>
+                            <th scope="col" class="@HeaderCell">Status</th>
+                            <th scope="col" class="@($"{HeaderCell} text-right")">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-line dark:divide-slate-700">
+                        @if (_loading)
+                        {
+                            @for (var row = 0; row < 5; row++)
+                            {
+                                <tr aria-hidden="true">
+                                    <td class="@BodyCell"><AppSkeleton Class="h-4 w-20" /></td>
+                                    <td class="@BodyCell"><AppSkeleton Class="h-4 w-20" /></td>
+                                    <td class="@BodyCell"><AppSkeleton Class="h-4 w-24" /></td>
+                                    <td class="@BodyCell"><AppSkeleton Class="h-4 w-16" /></td>
+                                    <td class="@BodyCell"><AppSkeleton Class="ml-auto h-4 w-16" /></td>
+                                    <td class="@BodyCell"><AppSkeleton Class="h-6 w-16 rounded-full" /></td>
+                                    <td class="@BodyCell"><AppSkeleton Class="ml-auto h-8 w-12" /></td>
+                                </tr>
+                            }
+                        }
+                        else if (rows.Count == 0)
+                        {
+                            <tr>
+                                <td colspan="7" class="px-4 py-8 text-center text-ink">
+                                    @if (HasFilters)
+                                    {
+                                        <p>No purchase entries match these filters.</p>
+                                    }
+                                    else
+                                    {
+                                        <p>No purchase entries to display.</p>
+                                        <div class="mt-3 flex flex-wrap justify-center gap-2">
+                                            <a href="purchases/new" class="@PrimaryAction">Add purchase entry</a>
+                                            <button type="button" class="@QuietAction" @onclick="LoadPurchasesAsync">Refresh</button>
+                                        </div>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            @foreach (var purchase in rows)
+                            {
+                                <tr @key="purchase.Id" class="text-ink hover:bg-canvas  /60">
+                                    <th scope="row" class="@($"{BodyCell} whitespace-nowrap font-semibold")">@purchase.EntryNumber</th>
+                                    <td class="@($"{BodyCell} whitespace-nowrap tabular-nums")">@purchase.InvoiceDate.ToString("dd MMM yyyy")</td>
+                                    <td class="@BodyCell">@purchase.SupplierName</td>
+                                    <td class="@BodyCell">@purchase.InvoiceNumber</td>
+                                    <td class="@($"{BodyCell} whitespace-nowrap text-right font-semibold tabular-nums")">₹@purchase.NetAmount.ToString("N2")</td>
+                                    <td class="@BodyCell">
+                                        <span class="@($"inline-flex rounded-full px-2 py-1 text-xs font-medium {StatusClass(purchase.Status)}")">@purchase.Status</span>
+                                    </td>
+                                    <td class="@($"{BodyCell} whitespace-nowrap text-right")">
+                                        <a href="@($"purchases/view/{purchase.Id}")" class="@QuietAction" aria-label="@($"View {purchase.EntryNumber}")">View</a>
+                                        @if (purchase.Status == PurchaseEntryStatus.Draft)
+                                        {
+                                            <button type="button" class="@QuietAction" disabled="@_approvingId.HasValue" @onclick="() => ApprovePurchaseAsync(purchase.Id)" aria-label="@($"Approve {purchase.EntryNumber}")">
+                                                @(_approvingId == purchase.Id ?"Approving…" :"Approve")
+                                            </button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
+</section>
+
+@code {
+    private const string PanelClass ="rounded-lg border border-line bg-surface";
+    private const string PrimaryAction ="inline-flex min-h-10 items-center justify-center gap-2 rounded-md bg-primary px-3 text-sm font-semibold text-white hover:bg-primary-hover focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2";
+    private const string QuietAction ="inline-flex min-h-10 items-center rounded-md px-2.5 text-sm font-medium text-link hover:bg-canvas focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50";
+    private const string InputClass ="min-h-10 rounded-md border border-line bg-surface px-3 text-sm text-ink focus-visible:ring-2 focus-visible:ring-primary";
+    private const string HeaderCell ="whitespace-nowrap px-3 py-2.5 font-semibold sm:px-4";
+    private const string BodyCell ="px-3 py-2 sm:px-4";
+
+    private IReadOnlyList<PurchaseEntryDto> _purchases = [];
+    private string _query = string.Empty;
+    private string _status = string.Empty;
+    private bool _loading = true;
+    private bool _loadFailed;
+    private Guid? _approvingId;
+    private bool HasFilters => !string.IsNullOrWhiteSpace(_query) || !string.IsNullOrEmpty(_status);
+
+    private IReadOnlyList<PurchaseEntryDto> FilteredPurchases
+    {
+        get
+        {
+            if (!HasFilters)
+                return _purchases;
+
+            var term = _query.Trim();
+            return _purchases.Where(purchase =>
+                (term.Length == 0 ||
+                    Contains(purchase.EntryNumber, term) ||
+                    Contains(purchase.InvoiceNumber, term) ||
+                    Contains(purchase.SupplierName, term)) &&
+                (_status.Length == 0 || string.Equals(_status, purchase.Status.ToString(), StringComparison.Ordinal)))
+                .ToArray();
+        }
+    }
+
+    protected override Task OnInitializedAsync() => LoadPurchasesAsync();
+
+    private async Task LoadPurchasesAsync()
+    {
+        _loading = true;
+        _loadFailed = false;
+        try { _purchases = await PurchaseService.GetPurchaseEntriesAsync(); }
+        catch (Exception)
+        {
+            _loadFailed = true;
+            NotificationService.Error("Could not load purchase entries.");
+        }
+        finally { _loading = false; }
+    }
+
+    private async Task ApprovePurchaseAsync(Guid id)
+    {
+        if (_approvingId.HasValue)
+            return;
+
+        _approvingId = id;
+        try
+        {
+            if (await PurchaseService.ApprovePurchaseEntryAsync(id))
+            {
+                NotificationService.Success("Purchase entry approved successfully.");
+                await LoadPurchasesAsync();
+            }
+            else
+                NotificationService.Error("Failed to approve purchase entry.");
+        }
+        catch (Exception)
+        {
+            NotificationService.Error("Failed to approve purchase entry.");
+        }
+        finally { _approvingId = null; }
+    }
+
+    private void ClearFilters() => (_query, _status) = (string.Empty, string.Empty);
+
+    private static bool Contains(string? source, string term) =>
+        source?.Contains(term, StringComparison.OrdinalIgnoreCase) == true;
+
+    private static string StatusClass(PurchaseEntryStatus status) => status switch
+    {
+        PurchaseEntryStatus.Approved =>"bg-emerald-100 text-emerald-900 dark:bg-emerald-900 dark:text-emerald-100",
+        PurchaseEntryStatus.Draft =>"bg-amber-100 text-amber-900 dark:bg-amber-900 dark:text-amber-100",
+        _ =>"bg-canvas text-ink"
+    };
+}

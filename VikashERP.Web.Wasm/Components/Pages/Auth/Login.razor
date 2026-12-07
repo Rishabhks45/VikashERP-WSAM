@@ -1,0 +1,106 @@
+@page "/login"
+@attribute [AllowAnonymous]
+@using VikashERP.Web.Wasm.Services
+@inject IAuthService AuthService
+@inject NavigationManager NavManager
+@inject VikashERP.Web.Wasm.Auth.BrowserAuthenticationStateProvider Session
+@layout VikashERP.Web.Wasm.Components.Layout.AuthLayout
+
+<PageTitle>Sign in | Vikash Iron &amp; Steel</PageTitle>
+<h1 class="mb-2 text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">Welcome back</h1>
+<p class="mb-6 text-sm text-slate-600 dark:text-slate-300">Sign in to your account to continue.</p>
+
+@if (!string.IsNullOrEmpty(ErrorMessage))
+{
+    <div role="alert" class="mb-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-100">@ErrorMessage</div>
+}
+
+<EditForm Model="@Model" OnValidSubmit="HandleLogin" FormName="login-form" novalidate>
+    <FluentValidationValidator />
+    <div class="mb-4">
+        <label for="login-email" class="mb-1 block text-sm font-medium text-slate-900 dark:text-slate-100">Email or username</label>
+        <InputText id="login-email" class="@InputClass" @bind-Value="Model.Email" autocomplete="username" required aria-describedby="login-email-error" />
+        <div id="login-email-error" class="text-sm text-red-700 dark:text-red-300"><ValidationMessage For="@(() => Model.Email)" /></div>
+    </div>
+
+    <div class="mb-4">
+        <div class="mb-1 flex items-center justify-between gap-4">
+            <label for="login-password" class="text-sm font-medium text-slate-900 dark:text-slate-100">Password</label>
+            <a href="forgot-password" class="text-sm font-medium text-link hover:underline">Forgot password?</a>
+        </div>
+        <div class="relative">
+            <InputText id="login-password" type="@(_passwordVisible ? "text" : "password")" class="@(InputClass + " pr-14")" @bind-Value="Model.Password" autocomplete="current-password" required aria-describedby="login-password-error" />
+            <button type="button" @onclick="TogglePasswordVisibility" aria-pressed="@_passwordVisible.ToString().ToLowerInvariant()" class="absolute right-0 top-0 min-h-11 px-3 text-sm font-medium text-link focus-visible:ring-2 focus-visible:ring-primary">
+                @(_passwordVisible ? "Hide" : "Show")
+            </button>
+        </div>
+        <div id="login-password-error" class="text-sm text-red-700 dark:text-red-300"><ValidationMessage For="@(() => Model.Password)" /></div>
+    </div>
+
+    <label class="mb-5 flex cursor-pointer items-center gap-2 py-2 text-sm text-slate-800 dark:text-slate-200">
+        <InputCheckbox @bind-Value="Model.RememberMe" class="h-4 w-4 accent-primary" />
+        Keep me signed in
+    </label>
+
+    <button type="submit" disabled="@IsLoading" aria-busy="@IsLoading.ToString().ToLowerInvariant()" class="w-full min-h-11 rounded-md bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-hover focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60">
+        @(IsLoading ? "Signing in…" : "Sign in")
+    </button>
+</EditForm>
+
+@code {
+    private const string InputClass = "block min-h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100";
+    private readonly LoginFormModel Model = new();
+    private string ErrorMessage = string.Empty;
+    private bool IsLoading;
+    private bool _passwordVisible;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await Session.GetAuthenticationStateAsync();
+        if (authState.User.Identity?.IsAuthenticated == true)
+            NavManager.NavigateTo(string.Empty, replace: true);
+    }
+
+    private void TogglePasswordVisibility() => _passwordVisible = !_passwordVisible;
+
+    private async Task HandleLogin()
+    {
+        if (IsLoading)
+            return;
+
+        IsLoading = true;
+        ErrorMessage = string.Empty;
+        try
+        {
+            var result = await AuthService.LoginAsync(Model.Email, Model.Password);
+            if (!result.Success || result.Response is null)
+            {
+                ErrorMessage = result.Message == "Invalid email or password."
+                    ? result.Message
+                    : "Sign-in could not be completed. Please try again.";
+                return;
+            }
+
+            if (!await Session.SignInAsync(result.Response, Model.RememberMe))
+            {
+                ErrorMessage = "The sign-in response was invalid or expired. Please try again.";
+                return;
+            }
+
+            NavManager.NavigateTo(string.Empty, replace: true);
+        }
+        catch (HttpRequestException)
+        {
+            ErrorMessage = "The sign-in service could not be reached. Please try again.";
+        }
+        catch (TaskCanceledException)
+        {
+            ErrorMessage = "The sign-in request timed out. Please try again.";
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            ErrorMessage = "The sign-in service returned an unexpected response.";
+        }
+        finally { IsLoading = false; }
+    }
+}

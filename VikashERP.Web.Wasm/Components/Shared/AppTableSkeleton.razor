@@ -1,0 +1,49 @@
+<div role="status" class="@ContainerClass">
+    <span class="sr-only">@Label</span>
+    @if (FilterControls > 0)
+    {
+        <div class="flex flex-wrap gap-3 border-b border-line p-4" aria-hidden="true">
+            <AppSkeleton Class="h-9 min-w-36 flex-1" />
+            @for (var control = 1; control < FilterControls; control++)
+            {
+                <AppSkeleton Class="h-9 w-24 sm:w-28" />
+            }
+        </div>
+    }
+    <div class="overflow-hidden" aria-hidden="true">
+        <table class="erp-table w-full min-w-0 table-fixed">
+            <thead class="bg-canvas">
+                <tr>
+                    @for (var col = 0; col < Math.Max(1, Columns); col++)
+                    {
+                        <th class="@CellClass(col)"><AppSkeleton Class="h-3 w-3/4" /></th>
+                    }
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-line">
+                @for (var row = 0; row < Rows; row++)
+                {
+                    <tr>
+                        @for (var col = 0; col < Math.Max(1, Columns); col++)
+                        {
+                            <td class="@CellClass(col)">
+                                <AppSkeleton Class="@(col == 0 ? "h-4 w-4/5" : "h-4 w-2/3")" />
+                            </td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@code {
+    [Parameter] public string Label { get; set; } = "Loading records";
+    [Parameter] public int Columns { get; set; } = 5;
+    [Parameter] public int Rows { get; set; } = 5;
+    [Parameter] public int FilterControls { get; set; }
+    [Parameter] public bool Inset { get; set; }
+
+    private string ContainerClass => Inset ? "min-w-0" : "min-w-0 overflow-hidden rounded-lg border border-line bg-surface";
+    private static string CellClass(int column) => column > 2 ? "hidden px-3 py-3 md:table-cell" : "px-3 py-3";
+}

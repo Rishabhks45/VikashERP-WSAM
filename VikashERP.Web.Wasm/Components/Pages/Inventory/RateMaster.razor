@@ -1,0 +1,338 @@
+@page "/rate-master"
+@using VikashERP.Web.Wasm.Models
+@using VikashERP.Web.Wasm.Services.Interfaces
+@inject IProductWebService ProductService
+@inject INotificationService Snackbar
+
+<PageTitle>Rate Master | Vikash Iron &amp; Steel</PageTitle>
+
+<header class="erp-page-heading erp-heading-spaced">
+    <h1 class="text-xl font-semibold text-ink">Rate Master</h1>
+    <p class="mt-1 text-sm text-muted">Review purchase rates and configure variant margins.</p>
+</header>
+
+@if (_isLoading)
+{
+    <section class="erp-table-frame text-ink">
+        @RateFilters
+        <AppTableSkeleton Inset Label="Loading rate master" Columns="5" />
+    </section>
+}
+else if (_loadFailed)
+{
+    <div class="rounded-lg border border-line bg-surface p-4">
+        <p role="alert" class="mb-2 text-sm text-danger-text">Rates could not be loaded.</p>
+        <AppButton OnClick="LoadDataAsync">Retry</AppButton>
+    </div>
+}
+else
+{
+    var rows = VisibleRows.ToList();
+    var totalPages = Math.Max(1, (rows.Count + _pageSize - 1) / _pageSize);
+    var currentPage = Math.Min(_page, totalPages - 1);
+    var pageRows = rows.Skip(currentPage * _pageSize).Take(_pageSize).ToList();
+    <section class="erp-table-frame text-ink">
+        @RateFilters
+        @if (pageRows.Count == 0)
+        {
+            <p class="p-8 text-center text-sm text-muted">No matching product variants.</p>
+        }
+        else
+        {
+            <div role="region" aria-label="Pricing table" tabindex="0" class="overflow-x-auto">
+                <table class="erp-table w-full min-w-[55rem] text-sm tabular-nums">
+                    <thead class="bg-canvas text-muted">
+                        <tr>
+                            @foreach (var column in Columns)
+                            {
+                                var sort = _sort.FindIndex(x => x.Key == column.Key);
+                                <th scope="col" class="px-3 py-3 @(column.Numeric ? "text-right" : "text-left")"
+                                    aria-sort="@(sort == 0 ? (_sort[0].Descending ? "descending" : "ascending") : null)">
+                                    <button type="button" class="rounded font-semibold hover:text-link focus-visible:outline-2 focus-visible:outline-primary"
+                                            title="Shift-click to sort by multiple columns" @onclick="e => SortBy(column.Key, e.ShiftKey)">
+                                        @column.Title
+                                        @if (sort >= 0) { <span aria-hidden="true">@(_sort[sort].Descending ? "↓" : "↑")</span> }
+                                    </button>
+                                </th>
+                            }
+                            <th scope="col" class="px-3 py-3 text-right">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-line">
+                        @foreach (var group in pageRows.GroupBy(GroupLabel))
+                        {
+                            @if (_group != "None")
+                            {
+                                <tr class="bg-canvas"><th colspan="8" scope="row" class="px-3 py-2 text-left text-sm">@group.Key</th></tr>
+                            }
+                            @foreach (var row in group)
+                            {
+                                <tr @key="row.VariantId" class="hover:bg-canvas">
+                                    <td class="px-3 py-2">@row.ProductCategory</td>
+                                    <th scope="row" class="px-3 py-2 text-left font-medium">@row.ProductName</th>
+                                    <td class="px-3 py-2">@row.Size</td>
+                                    <td class="px-3 py-2">@row.Thickness</td>
+                                    <td class="px-3 py-2 text-right whitespace-nowrap">₹ @row.LastPurchaseRate.ToString("N2") / @row.LastPurchaseRateOn</td>
+                                    <td class="px-3 py-2 text-right">
+                                        <input type="number" min="0" step="any" aria-label="@($"Margin for {row.ProductName}, {row.Size}")"
+                                               class="@($"{FieldClass} max-w-28 text-right")" value="@row.DefaultMargin.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                               disabled="@_savingProducts.Contains(row.ProductId)" @onchange="e => ChangeMargin(row, e)" />
+                                    </td>
+                                    <td class="px-3 py-2 text-right font-semibold whitespace-nowrap text-success-text">₹ @row.SellingRate.ToString("N2") / @row.LastPurchaseRateOn</td>
+                                    <td class="px-3 py-2 text-right">
+                                        @if (row.IsDirty)
+                                        {
+                                            <AppButton Loading="@_savingProducts.Contains(row.ProductId)" OnClick="() => SaveVariantAsync(row)">Save</AppButton>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        <footer class="flex flex-wrap items-center justify-between gap-2 border-t border-line p-3 text-sm">
+            <span class="text-muted">@rows.Count variants · Page @(currentPage + 1) of @totalPages</span>
+            <div class="flex gap-2">
+                <AppButton Secondary Disabled="@(currentPage == 0)" OnClick="() => _page = currentPage - 1">Previous</AppButton>
+                <AppButton Secondary Disabled="@(currentPage + 1 >= totalPages)" OnClick="() => _page = currentPage + 1">Next</AppButton>
+            </div>
+        </footer>
+    </section>
+}
+
+@code {
+    private RenderFragment RateFilters => @<text>
+        <div class="grid items-end gap-2 border-b border-line p-2.5 sm:grid-cols-[minmax(0,16rem)_minmax(0,11rem)] lg:grid-cols-[minmax(0,16rem)_minmax(0,11rem)_minmax(0,11rem)_minmax(0,7rem)] sm:justify-start">
+            <label class="grid gap-1 text-sm font-medium">Search variants
+                <input type="search" class="@FieldClass" placeholder="Search variants" disabled="@_isLoading" @bind="_searchString" @bind:event="oninput" @bind:after="ResetPage" />
+            </label>
+            <div class="grid gap-1 text-sm font-medium">Filter by
+                @{
+                    var selectOptions1 = new List<AppSelectOption>();
+                    selectOptions1.Add(AppSelectOption.From("All", "All columns"));
+                    foreach (var column in Columns) { selectOptions1.Add(AppSelectOption.From(column.Key, column.Title)); }
+                }
+                <AppSelect Disabled="@_isLoading" class="@FieldClass" @bind-Value="_filterColumn" @bind-Value:after="ResetPage" aria-label="Filter column" Options="@selectOptions1" />
+            </div>
+            <div class="grid gap-1 text-sm font-medium">Group by
+                @{
+                    var selectOptions2 = new List<AppSelectOption>();
+                    selectOptions2.Add(AppSelectOption.From("None", "None"));
+                    selectOptions2.Add(AppSelectOption.From("Category", "Category"));
+                    selectOptions2.Add(AppSelectOption.From("Product", "Product"));
+                    selectOptions2.Add(AppSelectOption.From("CategoryProduct", "Category then product"));
+                }
+                <AppSelect Disabled="@_isLoading" class="@FieldClass" @bind-Value="_group" @bind-Value:after="ResetPage" aria-label="Group" Options="@selectOptions2" />
+            </div>
+            <div class="grid gap-1 text-sm font-medium">Rows per page
+                @{
+                    var selectOptions3 = new List<AppSelectOption>();
+                    selectOptions3.Add(AppSelectOption.From("10", "10"));
+                    selectOptions3.Add(AppSelectOption.From("25", "25"));
+                    selectOptions3.Add(AppSelectOption.From("50", "50"));
+                }
+                <AppSelect Disabled="@_isLoading" class="@FieldClass" @bind-Value="_pageSize" @bind-Value:after="ResetPage" aria-label="Page size" Options="@selectOptions3" />
+            </div>
+        </div>
+    </text>;
+
+    private bool _isLoading = true;
+    private const string FieldClass = "w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary";
+    private string _searchString = "";
+    private string _filterColumn = "All";
+    private string _group = "None";
+    private int _page;
+    private int _pageSize = 10;
+    private bool _loadFailed;
+    private readonly List<(string Key, bool Descending)> _sort = [];
+    private readonly HashSet<Guid> _savingProducts = [];
+    private static readonly (string Key, string Title, bool Numeric)[] Columns =
+    [
+        ("Category", "Category", false), ("Product", "Product", false), ("Size", "Size", false), ("Thickness", "Thickness", false),
+        ("Purchase", "Last purchase rate", true), ("Margin", "Margin (₹)", true), ("Selling", "Selling rate", true)
+    ];
+
+    private IEnumerable<VariantRow> VisibleRows
+    {
+        get
+        {
+            var text = _searchString.Trim();
+            var rows = _flattenedVariants.Where(row => text.Length == 0 || Columns.Any(c =>
+                (_filterColumn == "All" || c.Key == _filterColumn) &&
+                (SortValue(row, c.Key).ToString()?.Contains(text, StringComparison.CurrentCultureIgnoreCase) ?? false)));
+            IOrderedEnumerable<VariantRow>? ordered = _group == "None" ? null : rows.OrderBy(GroupLabel);
+            foreach (var (key, descending) in _sort)
+                ordered = ordered is null
+                    ? (descending ? rows.OrderByDescending(r => SortValue(r, key)) : rows.OrderBy(r => SortValue(r, key)))
+                    : (descending ? ordered.ThenByDescending(r => SortValue(r, key)) : ordered.ThenBy(r => SortValue(r, key)));
+            return ordered is null ? rows : ordered;
+        }
+    }
+
+    private string GroupLabel(VariantRow row) => _group switch
+    {
+        "Category" => row.ProductCategory,
+        "Product" => row.ProductName,
+        "CategoryProduct" => $"{row.ProductCategory} / {row.ProductName}",
+        _ => ""
+    };
+
+    private static IComparable SortValue(VariantRow row, string key) => key switch
+    {
+        "Category" => row.ProductCategory, "Product" => row.ProductName, "Size" => row.Size,
+        "Thickness" => row.Thickness, "Purchase" => row.LastPurchaseRate, "Margin" => row.DefaultMargin,
+        "Selling" => row.SellingRate, _ => ""
+    };
+
+    private void ResetPage() => _page = 0;
+
+    private void SortBy(string key, bool append)
+    {
+        var index = _sort.FindIndex(x => x.Key == key);
+        var descending = index >= 0 && !_sort[index].Descending;
+        if (!append) _sort.Clear();
+        if (append && index >= 0) _sort[index] = (key, descending);
+        else _sort.Add((key, descending));
+        ResetPage();
+    }
+
+    private void ChangeMargin(VariantRow row, ChangeEventArgs args)
+    {
+        if (!decimal.TryParse(args.Value?.ToString(), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var value) || value < 0)
+        {
+            Snackbar.Warning("Enter a margin of ₹0 or more.");
+            return;
+        }
+        OnMarginChanged(row, value);
+    }
+    private List<ProductDto> _products = new();
+    private List<VariantRow> _flattenedVariants = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDataAsync();
+    }
+
+    private async Task LoadDataAsync()
+    {
+        _isLoading = true;
+        _loadFailed = false;
+        try
+        {
+            _products = await ProductService.GetProductsWithVariantsAsync();
+            FlattenVariants();
+        }
+        catch (Exception ex)
+        {
+            _loadFailed = true;
+            Snackbar.Error($"Error loading rate master: {ex.Message}");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void FlattenVariants()
+    {
+        _flattenedVariants.Clear();
+        foreach (var product in _products)
+        {
+            foreach (var variant in product.Variants)
+            {
+                _flattenedVariants.Add(new VariantRow
+                {
+                    ProductId = product.Id,
+                    ProductCategory = product.CategoryName,
+                    ProductName = product.Name,
+                    VariantId = variant.Id,
+                    Size = variant.Size,
+                    Thickness = variant.Thickness,
+                    LastPurchaseRate = variant.LastPurchaseRate,
+                    LastPurchaseRateOn = variant.LastPurchaseRateOn,
+                    DefaultMargin = variant.DefaultMargin,
+                    ParentProduct = product // keep reference
+                });
+            }
+        }
+    }
+
+    private void OnMarginChanged(VariantRow row, decimal newMargin)
+    {
+        row.DefaultMargin = newMargin;
+        row.IsDirty = true;
+    }
+
+    private async Task SaveVariantAsync(VariantRow row)
+    {
+        if (!row.IsDirty || !_savingProducts.Add(row.ProductId)) return;
+        try
+        {
+            // Map ParentProduct to UpdateProductDto
+            var updateDto = new UpdateProductDto
+            {
+                CategoryId = row.ParentProduct.CategoryId,
+                Name = row.ParentProduct.Name,
+                HsnCode = row.ParentProduct.HsnCode,
+                IsActive = row.ParentProduct.IsActive,
+                Variants = row.ParentProduct.Variants.Select(v => new UpdateProductVariantDto
+                {
+                    Id = v.Id,
+                    Size = v.Size,
+                    Thickness = v.Thickness,
+                    UnitPcsToKg = v.UnitPcsToKg,
+                    AlertQtyPcs = v.AlertQtyPcs,
+                    IsActive = v.IsActive,
+                    DefaultMargin = v.Id == row.VariantId ? row.DefaultMargin : v.DefaultMargin // Set new margin for this row
+                }).ToList()
+            };
+
+            var result = await ProductService.UpdateProductAsync(row.ProductId, updateDto);
+            if (result != null)
+            {
+                // Update local state
+                var variant = row.ParentProduct.Variants.FirstOrDefault(v => v.Id == row.VariantId);
+                if (variant != null)
+                {
+                    variant.DefaultMargin = row.DefaultMargin;
+                }
+                row.IsDirty = false;
+                Snackbar.Success($"Margin updated for {row.ProductName} - {row.Size}");
+            }
+            else
+            {
+                Snackbar.Error("Failed to update margin.");
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Error($"Error saving: {ex.Message}");
+        }
+        finally
+        {
+            _savingProducts.Remove(row.ProductId);
+        }
+    }
+
+    public class VariantRow
+    {
+        public Guid ProductId { get; set; }
+        public string ProductCategory { get; set; } = string.Empty;
+        public string ProductName { get; set; } = string.Empty;
+        
+        public Guid VariantId { get; set; }
+        public string Size { get; set; } = string.Empty;
+        public string Thickness { get; set; } = string.Empty;
+        
+        public decimal LastPurchaseRate { get; set; }
+        public VikashERP.SharedKernel.Enums.RateOn LastPurchaseRateOn { get; set; }
+        public decimal DefaultMargin { get; set; }
+        
+        public decimal SellingRate => LastPurchaseRate + DefaultMargin;
+        public bool IsDirty { get; set; }
+        
+        public ProductDto ParentProduct { get; set; } = null!;
+    }
+}

@@ -1,0 +1,154 @@
+@page "/purchases/view/{Id:guid}"
+@using VikashERP.Web.Wasm.Models;
+@using VikashERP.Web.Wasm.Services.Interfaces
+@using VikashERP.SharedKernel.Enums
+@inject IPurchaseWebService PurchaseService
+@inject NavigationManager NavigationManager
+@inject INotificationService NotificationService
+
+<PageTitle>View Purchase Entry</PageTitle>
+
+<header class="erp-page-heading erp-heading-spaced flex flex-wrap items-start justify-between gap-3">
+    <div>
+        <h1 class="text-xl font-semibold text-ink">Purchase Entry Details</h1>
+        <p class="mt-1 text-sm text-muted">View details of the purchase entry</p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+        @if (purchaseDto is { Status: PurchaseEntryStatus.Draft } && !isLoading)
+        {
+            <AppButton Loading="isApproving" OnClick="ApprovePurchase">Approve Purchase</AppButton>
+        }
+        <AppButton Secondary OnClick="GoBack">Back to Purchases</AppButton>
+    </div>
+</header>
+
+@if (isLoading)
+{
+    <AppGrid Class="items-start gap-4 lg:grid-cols-3">
+        <AppFormSkeleton Label="Loading purchase summary" Fields="4" />
+        <div class="lg:col-span-2"><AppTableSkeleton Label="Loading purchased materials" Columns="5" Rows="5" /></div>
+    </AppGrid>
+}
+else if (purchaseDto is null)
+{
+    <p role="alert" class="rounded-lg border border-line bg-surface p-4 text-danger-text">Entry not found.</p>
+}
+else
+{
+    <div class="grid min-w-0 gap-4 lg:grid-cols-3">
+        <section aria-label="Invoice Summary" class="min-w-0 rounded-lg border border-line bg-surface text-ink">
+            <h2 class="border-b border-line px-4 py-3 font-semibold">Invoice Summary</h2>
+            <dl class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-4 gap-y-2 p-4 text-sm tabular-nums">
+                <dt class="text-muted">Status</dt>
+                <dd class="@(purchaseDto.Status == PurchaseEntryStatus.Approved ? "font-semibold text-success-text" : "font-semibold text-warning-text")">@(purchaseDto.Status == PurchaseEntryStatus.Approved ? "Approved" : "Draft")</dd>
+                <dt class="text-muted">Entry Number</dt><dd class="break-words">@purchaseDto.EntryNumber</dd>
+                <dt class="text-muted">Supplier</dt><dd class="break-words">@purchaseDto.SupplierName</dd>
+                <dt class="text-muted">Invoice No</dt><dd class="break-words">@purchaseDto.InvoiceNumber</dd>
+                <dt class="text-muted">Invoice Date</dt><dd>@purchaseDto.InvoiceDate.ToString("dd MMM yyyy")</dd>
+                <dt class="text-muted">Vehicle No</dt><dd class="break-words">@(string.IsNullOrEmpty(purchaseDto.VehicleNumber) ? "-" : purchaseDto.VehicleNumber)</dd>
+                <dt class="text-muted">Remarks</dt><dd class="break-words">@(string.IsNullOrEmpty(purchaseDto.Remarks) ? "-" : purchaseDto.Remarks)</dd>
+                <dt class="mt-2 border-t border-line pt-2 text-muted">Items Total</dt><dd class="mt-2 border-t border-line pt-2">₹@purchaseDto.TotalAmount.ToString("N2")</dd>
+                <dt class="text-muted">Freight</dt><dd>₹@purchaseDto.FreightCharge.ToString("N2")</dd>
+                <dt class="text-muted">Loading</dt><dd>₹@purchaseDto.LoadingCharge.ToString("N2")</dd>
+                <dt class="text-muted">Taxes (CGST+SGST)</dt><dd>₹@((purchaseDto.CgstAmount + purchaseDto.SgstAmount).ToString("N2"))</dd>
+                <dt class="text-muted">Rounding</dt><dd>₹@purchaseDto.RoundingAmount.ToString("N2")</dd>
+                <dt class="mt-2 border-t border-line pt-2 font-semibold">Net Amount</dt><dd class="mt-2 border-t border-line pt-2 font-semibold">₹@purchaseDto.NetAmount.ToString("N2")</dd>
+            </dl>
+        </section>
+        <section aria-label="Purchased Items" class="min-w-0 rounded-lg border border-line bg-surface text-ink lg:col-span-2">
+            <h2 class="border-b border-line px-4 py-3 font-semibold">Purchased Items</h2>
+            <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Purchased items table">
+                <table class="erp-table w-full min-w-[36rem] text-left text-sm tabular-nums">
+                    <thead class="bg-canvas text-muted">
+                        <tr>
+                            <th scope="col" class="px-4 py-3">Product Variant</th>
+                            <th scope="col" class="px-4 py-3 text-right">Qty (Pcs)</th>
+                            <th scope="col" class="px-4 py-3 text-right">Weight (Kg)</th>
+                            <th scope="col" class="px-4 py-3 text-right">Rate</th>
+                            <th scope="col" class="px-4 py-3 text-right">Total Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-line">
+                        @foreach (var item in purchaseDto.Items)
+                        {
+                            <tr class="hover:bg-canvas">
+                                <th scope="row" class="px-4 py-3 text-left font-medium">
+                                    @item.ProductName <span class="block text-xs font-normal text-muted">@item.VariantSize</span>
+                                </th>
+                                <td class="px-4 py-3 text-right">@(item.RateOn == RateOn.Pcs ? item.QuantityPcs.ToString() : "-")</td>
+                                <td class="px-4 py-3 text-right">@(item.RateOn == RateOn.Kg ? item.WeightKg.ToString() : "-")</td>
+                                <td class="px-4 py-3 text-right">₹@item.Rate.ToString("N2") / @item.RateOn</td>
+                                <td class="px-4 py-3 text-right font-medium">₹@item.TotalPrice.ToString("N2")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public Guid Id { get; set; }
+
+    private PurchaseEntryDto? purchaseDto;
+    private bool isLoading = true;
+    private bool isApproving;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadPurchaseAsync();
+    }
+
+    private async Task LoadPurchaseAsync()
+    {
+        try
+        {
+            isLoading = true;
+            purchaseDto = await PurchaseService.GetPurchaseEntryByIdAsync(Id);
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Error($"Error loading purchase details: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task ApprovePurchase()
+    {
+        if (isApproving || purchaseDto is null || purchaseDto.Status != PurchaseEntryStatus.Draft) return;
+        isApproving = true;
+        try
+        {
+            var success = await PurchaseService.ApprovePurchaseEntryAsync(Id);
+            if (success)
+            {
+                NotificationService.Success("Purchase entry approved and posted to ledgers successfully.");
+                await LoadPurchaseAsync();
+            }
+            else
+            {
+                NotificationService.Error("Failed to approve purchase entry.");
+            }
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Error($"Error: {ex.Message}");
+        }
+        finally
+        {
+            isApproving = false;
+        }
+    }
+
+    private void GoBack()
+    {
+        NavigationManager.NavigateTo("/purchases");
+    }
+}
+
+

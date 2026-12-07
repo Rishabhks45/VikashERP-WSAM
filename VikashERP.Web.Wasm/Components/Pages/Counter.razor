@@ -1,0 +1,15 @@
+@page "/counter"
+
+<PageTitle>Counter</PageTitle>
+<PageHeader Title="Counter" />
+
+<section class="max-w-xs rounded-lg border border-line bg-surface p-4">
+    <p role="status" class="mb-3 text-sm text-muted">Current count: @currentCount</p>
+    <AppButton OnClick="IncrementCount">Click me</AppButton>
+</section>
+
+@code {
+    private int currentCount;
+
+    private void IncrementCount() => currentCount++;
+}

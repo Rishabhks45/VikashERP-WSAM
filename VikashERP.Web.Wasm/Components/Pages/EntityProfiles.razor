@@ -1,0 +1,331 @@
+@page "/profiles"
+@page "/customers"
+@using System.Net.Http.Json
+@using VikashERP.Web.Wasm.Models.Forms
+@using VikashERP.Web.Wasm.Models
+@inject IHttpClientFactory HttpClientFactory
+@inject INotificationService NotificationService
+
+<PageTitle>Entity Profiles</PageTitle>
+
+<div class="mb-8 grid gap-4 text-ink">
+    <header class="erp-page-heading flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
+        <div><h1 class="text-xl font-bold">Entity Profiles</h1>
+        <p class="mt-1 text-sm text-muted">Manage customer accounts, credit limits and payment defaults.</p></div>
+        <AppButton OnClick="OpenAddDrawer" Disabled="@_loading"><AppIcon Name="people" /> New Customer</AppButton>
+    </header>
+
+    @if (_loading)
+    {
+        <AppSummarySkeleton />
+        <AppTableSkeleton Label="Loading customer profiles" Columns="9" FilterControls="2" />
+    }
+    else
+    {
+        <AppGrid Class="grid-cols-2 gap-2.5 lg:grid-cols-4" role="region" aria-label="Customer summary">
+            <div class="@Metric"><p class="text-xs text-muted">Total Customers</p><strong>@CustomerList.Count</strong></div>
+            <div class="@Metric"><p class="text-xs text-muted">Outstanding Dues</p><strong>@FormatCurrency(TotalDues)</strong><p class="text-xs text-muted">@DueCustomerCount accounts</p></div>
+            <div class="@Metric"><p class="text-xs text-muted">Advance Balance</p><strong>@FormatCurrency(TotalAdvance)</strong><p class="text-xs text-muted">@AdvanceCustomerCount accounts</p></div>
+            <div class="@Metric"><p class="text-xs text-muted">A/C Customers</p><strong>@CustomerList.Count(c => c.DefaultPaymentMode == "A/C")</strong></div>
+        </AppGrid>
+
+        <AppTable TItem="CustomerListDto" Label="Customers" Items="@CustomerList" Columns="@Columns"
+                  SearchPlaceholder="Search by name, account no., phone or company…" EmptyMessage="No customers match your search.">
+            <Actions Context="customer">
+                <AppButton Secondary OnClick="() => OpenEditDrawer(customer)" aria-label="Edit customer"><AppIcon Name="edit" /></AppButton>
+                <AppButton Secondary OnClick="() => ConfirmDelete(customer)" aria-label="Delete customer"><AppIcon Name="trash" /></AppButton>
+            </Actions>
+        </AppTable>
+    }
+</div>
+
+<AppDrawer Open="@_drawerOpen" Label="@(_isNewCustomer ? "New Customer" : "Edit Customer")" OnClose="CancelDrawer">
+    <EditForm Model="@_editModel" OnValidSubmit="SaveCustomerAsync" class="flex h-full min-h-0 flex-col" novalidate>
+        <FluentValidationValidator />
+        <header class="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
+            <div><h2 class="text-lg font-bold">@(_isNewCustomer ? "New Customer" : "Edit Customer")</h2>
+                <p class="text-sm text-muted">@(_isNewCustomer ? "An account number will be generated automatically." : $"Account: {_editingAccountNumber}")</p></div>
+            <AppButton Secondary aria-label="Close panel" OnClick="CancelDrawer" Disabled="@_saving"><AppIcon Name="close" /></AppButton>
+        </header>
+        <div class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-5">
+            @if (!_isNewCustomer)
+            {
+                <div class="rounded-md border border-line bg-canvas px-3 py-2 text-sm">
+                    Current Balance: <strong>@FormatCurrency(_editingBalance)</strong>
+                    <p class="text-xs text-muted">Negative means dues; positive means advance.</p>
+                </div>
+            }
+            <label class="grid gap-1 text-sm font-medium">
+                First Name *
+                <InputText @bind-Value="_editModel.FirstName" class="@Field" />
+                <ValidationMessage For="@(() => _editModel.FirstName)" />
+            </label>
+            <label class="grid gap-1 text-sm font-medium">
+                Last Name *
+                <InputText @bind-Value="_editModel.LastName" class="@Field" />
+                <ValidationMessage For="@(() => _editModel.LastName)" />
+            </label>
+            <label class="grid gap-1 text-sm font-medium">
+                Company Name
+                <InputText @bind-Value="_editModel.CompanyName" class="@Field" />
+                <ValidationMessage For="@(() => _editModel.CompanyName)" />
+            </label>
+            <label class="grid gap-1 text-sm font-medium">
+                Phone *
+                <InputText @bind-Value="_editModel.Phone" class="@Field" type="tel" />
+                <ValidationMessage For="@(() => _editModel.Phone)" />
+            </label>
+            <label class="grid gap-1 text-sm font-medium">
+                Email
+                <InputText @bind-Value="_editModel.Email" class="@Field" type="email" />
+                <span class="text-xs font-normal text-muted">If provided, a portal account is created and a welcome email is sent.</span>
+                <ValidationMessage For="@(() => _editModel.Email)" />
+            </label>
+            <label class="grid gap-1 text-sm font-medium">
+                GSTIN
+                <InputText @bind-Value="_editModel.Gstin" class="@Field" />
+                <ValidationMessage For="@(() => _editModel.Gstin)" />
+            </label>
+            <label class="grid gap-1 text-sm font-medium">
+                Address
+                <InputTextArea @bind-Value="_editModel.Address" class="@Field" rows="3" />
+                <ValidationMessage For="@(() => _editModel.Address)" />
+            </label>
+            <div class="grid gap-1 text-sm font-medium">
+                <label for="customer-default-mode">Default Payment Mode *</label>
+                <AppSelect TValue="string" id="customer-default-mode" @bind-Value="_editModel.DefaultPaymentMode" Options="@PaymentOptions" />
+                <ValidationMessage For="@(() => _editModel.DefaultPaymentMode)" />
+            </div>
+            <label class="grid gap-1 text-sm font-medium">
+                Credit Limit
+                <InputNumber @bind-Value="_editModel.CreditLimit" class="@Field" min="0" step="any" />
+                <ValidationMessage For="@(() => _editModel.CreditLimit)" />
+            </label>
+            <label class="grid gap-1 text-sm font-medium">
+                Default Freight (Bhada)
+                <InputNumber @bind-Value="_editModel.DefaultFreightRate" class="@Field" min="0" step="any" />
+                <ValidationMessage For="@(() => _editModel.DefaultFreightRate)" />
+            </label>
+        </div>
+        <footer class="flex items-center justify-between gap-2 border-t border-line px-5 py-3">
+            <AppButton Secondary OnClick="CancelDrawer" Disabled="@_saving">Cancel</AppButton>
+            <AppButton Type="submit" Loading="@_saving">@(_isNewCustomer ? "Create Customer" : "Update Customer")</AppButton>
+        </footer>
+    </EditForm>
+</AppDrawer>
+
+
+<ConfirmationModal IsVisible="@_showDeleteModal"
+                   Title="Delete Customer"
+                   Message="@($"Remove customer profile for {_customerToDelete?.FirstName} {_customerToDelete?.LastName}?")"
+                   SubMessage="@(_customerToDelete?.AccountNumber)"
+                   ConfirmButtonText="Delete"
+                   CancelButtonText="Cancel"
+                   IsProcessing="@_deleting"
+                   ProcessingText="Deleting..."
+                   OnConfirm="ExecuteDeleteAsync"
+                   OnCancel="CancelDelete" />
+
+@code {
+    private const string Metric = "min-w-0 rounded-lg border border-line bg-surface p-3 tabular-nums";
+    private const string Field = "min-h-9 w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-primary";
+    private static readonly AppSelectOption[] PaymentOptions =
+        [AppSelectOption.From("A/C", "A/C (Credit Account)"), AppSelectOption.From("Cash", "Cash")];
+
+    private AppTableColumn<CustomerListDto>[] Columns =>
+    [
+        new("A/C No.", x => x.AccountNumber ?? "", x => x.AccountNumber),
+        new("Customer", x => $"{x.FirstName} {x.LastName}".Trim(), x => $"{x.FirstName} {x.LastName}".Trim()),
+        new("Company", x => x.CompanyName ?? "", x => x.CompanyName),
+        new("Phone", x => x.Phone ?? "", x => x.Phone),
+        new("Email", x => x.Email ?? "", x => x.Email),
+        new("Payment", x => x.DefaultPaymentMode ?? "", x => x.DefaultPaymentMode),
+        new("Balance", x => FormatCurrency(x.CurrentBalance), x => x.CurrentBalance, RightAligned: true,
+            ValueClass: x => x.CurrentBalance < 0 ? "text-rose-600 font-semibold" : x.CurrentBalance > 0 ? "text-emerald-600 font-semibold" : "text-muted"),
+        new("Credit Limit", x => FormatCurrency(x.CreditLimit), x => x.CreditLimit, RightAligned: true)
+    ];
+
+    private Task CancelDrawer() => _saving ? Task.CompletedTask : CloseDrawer();
+
+
+    private List<CustomerListDto> CustomerList = [];
+    private bool _loading = true;
+    private bool _saving;
+    private bool _drawerOpen;
+    private bool _isNewCustomer = true;
+    private CustomerFormModel _editModel = new();
+    private Guid _editingCustomerId;
+    private string _editingAccountNumber = string.Empty;
+    private decimal _editingBalance;
+
+    private bool _showDeleteModal;
+    private bool _deleting;
+    private CustomerListDto? _customerToDelete;
+
+    private decimal TotalDues => CustomerList.Where(c => c.CurrentBalance < 0).Sum(c => Math.Abs(c.CurrentBalance));
+    private int DueCustomerCount => CustomerList.Count(c => c.CurrentBalance < 0);
+    private decimal TotalAdvance => CustomerList.Where(c => c.CurrentBalance > 0).Sum(c => c.CurrentBalance);
+    private int AdvanceCustomerCount => CustomerList.Count(c => c.CurrentBalance > 0);
+
+
+    protected override async Task OnInitializedAsync() => await LoadCustomersAsync();
+
+    private async Task LoadCustomersAsync()
+    {
+        _loading = true;
+        StateHasChanged();
+        try
+        {
+            var client = HttpClientFactory.CreateClient("VikashERP.Api");
+            var result = await client.GetFromJsonAsync<List<CustomerListDto>>("api/customers");
+            if (result is not null)
+                CustomerList = result;
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Error($"Failed to load customers: {ex.Message}");
+        }
+        finally
+        {
+            _loading = false;
+            StateHasChanged();
+        }
+    }
+
+    private void OpenAddDrawer()
+    {
+        _editModel = new CustomerFormModel { DefaultPaymentMode = "A/C", IsNewCustomer = true };
+        _isNewCustomer = true;
+        _drawerOpen = true;
+    }
+
+    private void OpenEditDrawer(CustomerListDto customer)
+    {
+        _editModel = new CustomerFormModel
+        {
+            FirstName = customer.FirstName,
+            LastName = customer.LastName,
+            CompanyName = customer.CompanyName,
+            Phone = customer.Phone,
+            Email = customer.Email,
+            Gstin = customer.Gstin,
+            Address = customer.Address,
+            DefaultPaymentMode = customer.DefaultPaymentMode,
+            CreditLimit = customer.CreditLimit,
+            DefaultFreightRate = customer.DefaultFreightRate,
+            IsNewCustomer = false
+        };
+        _editingCustomerId = customer.Id;
+        _editingAccountNumber = customer.AccountNumber;
+        _editingBalance = customer.CurrentBalance;
+        _isNewCustomer = false;
+        _drawerOpen = true;
+    }
+
+    private Task CloseDrawer()
+    {
+        _drawerOpen = false;
+        _editModel = new();
+        return Task.CompletedTask;
+    }
+
+    private async Task SaveCustomerAsync()
+    {
+        _saving = true;
+        StateHasChanged();
+        try
+        {
+            var client = HttpClientFactory.CreateClient("VikashERP.Api");
+            HttpResponseMessage response;
+
+            if (_isNewCustomer)
+                response = await client.PostAsJsonAsync("api/customers", _editModel);
+            else
+                response = await client.PutAsJsonAsync($"api/customers/{_editingCustomerId}", _editModel);
+
+            if (response.IsSuccessStatusCode)
+            {
+                var message = _isNewCustomer && !string.IsNullOrWhiteSpace(_editModel.Email)
+                    ? "Customer created. Portal login created and welcome email sent with generated password."
+                    : (_isNewCustomer ? "Customer created successfully." : "Customer updated successfully.");
+                NotificationService.Success(message);
+                _drawerOpen = false;
+                await LoadCustomersAsync();
+            }
+            else
+            {
+                var err = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+                NotificationService.Error(err?.Message ?? "Failed to save customer.");
+            }
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Error($"API error: {ex.Message}");
+        }
+        finally
+        {
+            _saving = false;
+            StateHasChanged();
+        }
+    }
+
+    private void ConfirmDelete(CustomerListDto customer)
+    {
+        _customerToDelete = customer;
+        _showDeleteModal = true;
+    }
+
+    private void CancelDelete()
+    {
+        _showDeleteModal = false;
+        _customerToDelete = null;
+    }
+
+    private async Task ExecuteDeleteAsync()
+    {
+        if (_customerToDelete is null)
+            return;
+
+        _deleting = true;
+        StateHasChanged();
+        try
+        {
+            var client = HttpClientFactory.CreateClient("VikashERP.Api");
+            var response = await client.DeleteAsync($"api/customers/{_customerToDelete.Id}");
+            if (response.IsSuccessStatusCode)
+            {
+                NotificationService.Success("Customer deleted.");
+                _showDeleteModal = false;
+                _customerToDelete = null;
+                await LoadCustomersAsync();
+            }
+            else
+            {
+                var err = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+                NotificationService.Error(err?.Message ?? "Failed to delete customer.");
+            }
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Error($"API error: {ex.Message}");
+        }
+        finally
+        {
+            _deleting = false;
+            StateHasChanged();
+        }
+    }
+
+    private static string FormatCurrency(decimal amount) => $"₹{amount:N2}";
+
+    private static string GetBalanceClass(decimal balance) => balance switch
+    {
+        < 0 => "balance-dues",
+        > 0 => "balance-advance",
+        _ => "balance-zero"
+    };
+
+
+
+
+}

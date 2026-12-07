@@ -1,0 +1,203 @@
+@using VikashERP.Web.Wasm.Models
+
+<div class="dashboard-page flex flex-col gap-3">
+    <div class="erp-page-heading dashboard-header flex flex-row flex-wrap gap-2 items-start justify-between">
+        <div class="flex flex-col gap-0">
+            <h1 class="text-xl font-bold">Executive Dashboard</h1>
+            <p class="dashboard-subtitle text-sm">
+                Live operating view for sales, receivables, stock movement, and dispatch priorities.
+            </p>
+        </div>
+
+        <div class="dashboard-header-actions flex flex-row flex-wrap gap-2 items-center">
+            <AppButton Disabled="true" Secondary="true"><AppIcon Name="download" Size="16" />
+                Export
+            </AppButton>
+            <AppButton Disabled="true"><AppIcon Name="invoice" Size="16" />
+                New Invoice
+            </AppButton>
+        </div>
+    </div>
+
+    <div class="dashboard-kpis grid grid-cols-12 gap-2">
+        @foreach (var metric in Metrics)
+        {
+            <div class="min-w-0 col-span-12 sm:col-span-6 lg:col-span-3">
+                <div class="dashboard-kpi">
+                    <div class="@($"dashboard-kpi-icon {metric.IconClass}")">
+                        <AppIcon Name="@metric.Icon" />
+                    </div>
+                    <div class="dashboard-kpi-body flex flex-col gap-0">
+                        <span class="text-xs">@metric.Label</span>
+                        <strong class="text-xl font-bold">@metric.Value</strong>
+                        <span class="@($"{metric.TrendClass} text-xs ")">@metric.Trend</span>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="dashboard-grid grid grid-cols-12 gap-2">
+        <div class="min-w-0 col-span-12 lg:col-span-8">
+            <div class="dashboard-panel dashboard-panel-wide">
+                <div class="dashboard-panel-header flex flex-row flex-wrap gap-2 items-start justify-between">
+                    <div class="flex flex-col gap-0">
+                        <h2 class="text-lg font-semibold">Revenue Flow</h2>
+                        <span class="text-xs">Daily sales against payment collection</span>
+                    </div>
+                    <span class="inline-flex w-fit items-center rounded-full border border-line px-2 py-0.5 text-xs font-semibold chip-success">This week</span>
+                </div>
+
+                <div class="revenue-bars flex flex-row flex-wrap gap-2">
+                    @foreach (var item in Revenue)
+                    {
+                        <div class="revenue-day flex flex-col gap-1 items-center justify-end">
+                            <div class="revenue-track">
+                                <div class="revenue-bar sales" style="height:@($"{item.Sales}%")"></div>
+                                <div class="revenue-bar collected" style="height:@($"{item.Collected}%")"></div>
+                            </div>
+                            <span class="text-xs">@item.Day</span>
+                        </div>
+                    }
+                </div>
+
+                <div class="dashboard-legend flex flex-row flex-wrap gap-2 items-center">
+                    <span class="text-xs"><i class="legend-dot sales"></i>Sales</span>
+                    <span class="text-xs"><i class="legend-dot collected"></i>Collected</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="min-w-0 col-span-12 lg:col-span-4">
+            <div class="dashboard-panel">
+                <div class="dashboard-panel-header flex flex-row flex-wrap gap-2 items-start justify-between">
+                    <div class="flex flex-col gap-0">
+                        <h2 class="text-lg font-semibold">Dispatch Queue</h2>
+                        <span class="text-xs">Loads waiting for movement</span>
+                    </div>
+                    <AppIcon Name="truck" Class="dashboard-panel-icon" />
+                </div>
+
+                <div class="dispatch-list flex flex-col gap-2">
+                    @foreach (var dispatch in Dispatches)
+                    {
+                        <div class="dispatch-item">
+                            <div class="flex flex-col gap-0">
+                                <p class="text-sm font-semibold">@dispatch.Vehicle</p>
+                                <span class="text-xs">@dispatch.Customer</span>
+                            </div>
+                            <span class="@($"inline-flex w-fit items-center rounded-full border border-line px-2 py-0.5 text-xs font-semibold {dispatch.StatusClass}")">@dispatch.Status</span>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="min-w-0 col-span-12 lg:col-span-4">
+            <div class="dashboard-panel">
+                <div class="dashboard-panel-header flex flex-row flex-wrap gap-2 items-start justify-between">
+                    <div class="flex flex-col gap-0">
+                        <h2 class="text-lg font-semibold">Low Stock Alerts</h2>
+                        <span class="text-xs">Materials below safe level</span>
+                    </div>
+                    <AppIcon Name="warning" Class="dashboard-panel-icon warning" />
+                </div>
+
+                <div class="stock-list flex flex-col gap-0">
+                    @foreach (var stock in LowStock)
+                    {
+                        <div class="stock-row">
+                            <div class="flex flex-col gap-0">
+                                <p class="text-sm font-semibold">@stock.Material</p>
+                                <span class="text-xs">@stock.Location</span>
+                            </div>
+                            <progress class="stock-progress h-1.5 w-full accent-primary" max="100" value="@stock.Percent" aria-label="@stock.Material"></progress>
+                            <span class="stock-count text-xs">@stock.Quantity</span>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="min-w-0 col-span-12 lg:col-span-8">
+            <div class="dashboard-panel dashboard-panel-wide">
+                <div class="dashboard-panel-header flex flex-row flex-wrap gap-2 items-start justify-between">
+                    <div class="flex flex-col gap-0">
+                        <h2 class="text-lg font-semibold">Recent Invoices</h2>
+                        <span class="text-xs">Latest billing activity</span>
+                    </div>
+                    <AppButton Disabled="true" Secondary="true"><AppIcon Name="arrow-right" Size="16" />View all</AppButton>
+                </div>
+
+                <div class="overflow-x-auto" role="region" aria-label="Recent invoices" tabindex="0"><table class="erp-table w-full min-w-[30rem] text-left text-sm">
+                    <thead class="bg-canvas text-muted"><tr>
+                        <th class="px-3 py-2 font-semibold" scope="col">Invoice</th>
+                        <th class="px-3 py-2 font-semibold" scope="col">Customer</th>
+                        <th class="px-3 py-2 font-semibold" scope="col">Amount</th>
+                        <th class="px-3 py-2 font-semibold" scope="col">Status</th>
+                    </tr></thead>
+                    <tbody class="divide-y divide-line">
+                        @foreach (var invoice in Invoices)
+                        {
+                            <tr class="hover:bg-canvas">
+                        <td class="px-3 py-2">@invoice.Number</td>
+                        <td class="px-3 py-2">@invoice.Customer</td>
+                        <td class="px-3 py-2">
+                            <p class="invoice-amount text-sm">@invoice.Amount</p>
+                        </td>
+                        <td class="px-3 py-2">
+                            <span class="@($"inline-flex w-fit items-center rounded-full border border-line px-2 py-0.5 text-xs font-semibold {invoice.StatusClass}")">@invoice.Status</span>
+                        </td>
+                    </tr>
+                        }
+                    </tbody>
+                </table></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private static readonly Metric[] Metrics =
+    [
+        new("Today Sale", "Rs 4.82L", "+18.4% from yesterday", "wallet", "accent-green", "trend-up"),
+        new("Pending Amount", "Rs 12.7L", "8 customers over due", "wallet", "accent-red", "trend-down"),
+        new("Low Stock", "14 Items", "3 critical materials", "box", "accent-amber", "trend-alert"),
+        new("Delivery Pending", "9 Loads", "5 ready for dispatch", "truck", "accent-blue", "trend-neutral")
+    ];
+
+    private static readonly RevenuePoint[] Revenue =
+    [
+        new("Mon", 58, 44),
+        new("Tue", 72, 52),
+        new("Wed", 64, 61),
+        new("Thu", 85, 69),
+        new("Fri", 78, 74),
+        new("Sat", 92, 63),
+        new("Sun", 48, 42)
+    ];
+
+    private static readonly DispatchItem[] Dispatches =
+    [
+        new("JH 05 CK 2841", "Mahadev Traders", "Loading", "chip-info"),
+        new("JH 01 DP 7712", "Sinha Steel Works", "Ready", "chip-success"),
+        new("WB 23 AT 9011", "Eastern Fabricators", "Hold", "chip-warning"),
+        new("JH 09 BA 1190", "Om Construction", "Transit", "chip-info")
+    ];
+
+    private static readonly StockItem[] LowStock =
+    [
+        new("GI Pipe 1 inch 2mm", "Main Godown", 22, "118 pcs"),
+        new("MS Angle 40x40", "Warehouse B", 34, "256 kg"),
+        new("Flat Bar 25mm", "Main Godown", 18, "74 pcs"),
+        new("TMT 12mm", "Yard Stock", 41, "1.2 t")
+    ];
+
+    private static readonly InvoiceItem[] Invoices =
+    [
+        new("INV-2026-0142", "Sinha Steel Works", "Rs 1,42,800", "Paid", "chip-success"),
+        new("INV-2026-0141", "Mahadev Traders", "Rs 87,450", "Partial", "chip-warning"),
+        new("INV-2026-0140", "Om Construction", "Rs 2,18,300", "Due", "chip-danger"),
+        new("INV-2026-0139", "Eastern Fabricators", "Rs 64,920", "Paid", "chip-success")
+    ];
+}

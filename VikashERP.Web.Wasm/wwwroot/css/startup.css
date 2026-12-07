@@ -1,0 +1,61 @@
+.erp-startup {
+    display: grid;
+    min-height: 100vh;
+    min-height: 100dvh;
+    place-content: center;
+    padding: 1.5rem;
+    box-sizing: border-box;
+    background-color: var(--erp-canvas, #f6f5f2);
+}
+
+.erp-startup-content {
+    display: grid;
+    justify-items: center;
+    gap: 1.25rem;
+    color: var(--erp-muted, #625f59);
+    font-size: 0.8125rem;
+    text-align: center;
+}
+
+.erp-startup-logo {
+    display: block;
+    width: min(11.875rem, 60vw);
+    height: auto;
+}
+
+.erp-startup-logo--dark,
+.dark .erp-startup-logo--light {
+    display: none;
+}
+
+.dark .erp-startup-logo--dark {
+    display: block;
+}
+
+.erp-startup-track {
+    width: 7.5rem;
+    height: 0.1875rem;
+    overflow: hidden;
+    border-radius: 9999px;
+    background-color: var(--erp-line, #e2ded7);
+}
+
+.erp-startup-track > span {
+    display: block;
+    width: 35%;
+    height: 100%;
+    border-radius: inherit;
+    background-color: var(--erp-ink, #191918);
+    animation: erp-startup-slide 1.5s ease-in-out infinite alternate;
+}
+
+@keyframes erp-startup-slide {
+    to { transform: translateX(185%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .erp-startup-track > span {
+        transform: translateX(90%);
+        animation: none;
+    }
+}

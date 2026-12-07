@@ -1,0 +1,25 @@
+@if (_ready)
+{
+    @ChildContent
+}
+else
+{
+    <SessionLoading />
+}
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState> Session { get; set; } = default!;
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    private bool _ready;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Await the framework's shared auth state; do not start a second restore.
+        await Session;
+        _ready = true;
+    }
+}

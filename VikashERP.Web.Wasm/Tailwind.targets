@@ -1,0 +1,26 @@
+<Project>
+  <PropertyGroup>
+    <DefaultItemExcludes>$(DefaultItemExcludes);node_modules/**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Include the generated output even when evaluating a clean checkout. -->
+    <Content Remove="wwwroot/css/tailwind.css" />
+    <Content Include="wwwroot/css/tailwind.css" />
+  </ItemGroup>
+
+  <Target Name="RestoreTailwindDependencies"
+          Condition="'$(DesignTimeBuild)' != 'true'"
+          Inputs="$(MSBuildProjectDirectory)/package.json;$(MSBuildProjectDirectory)/package-lock.json"
+          Outputs="$(MSBuildProjectDirectory)/node_modules/.vikasherp-tailwind-installed">
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)" Command="npm ci --include=dev --no-audit --no-fund" />
+    <Touch Files="$(MSBuildProjectDirectory)/node_modules/.vikasherp-tailwind-installed" AlwaysCreate="true" />
+  </Target>
+
+  <Target Name="CompileTailwind"
+          BeforeTargets="PrepareForBuild"
+          DependsOnTargets="RestoreTailwindDependencies"
+          Condition="'$(DesignTimeBuild)' != 'true'">
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)" Command="npm run css:build" />
+  </Target>
+</Project>

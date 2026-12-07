@@ -1,0 +1,382 @@
+@page "/ledger"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using VikashERP.Web.Wasm.Models
+@using VikashERP.Web.Wasm.Services
+@using VikashERP.Web.Wasm.Utils
+@inject ICustomerWebService CustomerService
+@inject IOrganizationBrandingService BrandingService
+@inject IJSRuntime JSRuntime
+@inject INotificationService Snackbar
+
+<PageTitle>Customer Ledger Statement</PageTitle>
+
+<div class="ledger-page grid gap-4">
+    <header class="erp-page-heading border-b border-line pb-3">
+        <h1 class="text-xl font-bold text-ink">Customer Ledger</h1>
+        <p class="mt-1 text-sm text-muted">Generate transaction statements, track outstanding balances, and export PDF statements.</p>
+    </header>
+
+    <div class="grid items-end gap-2.5 rounded-lg border border-line bg-surface p-3 lg:grid-cols-[minmax(0,20rem)_minmax(0,14rem)_auto] lg:justify-start">
+        <div class="grid gap-1 text-sm">
+            <label for="ledger-customer" class="font-medium">Customer</label>
+            <AppSelect TValue="string" id="ledger-customer" class="w-full" @bind-Value="SelectedCustomerValue" Options="@CustomerOptions"
+                       Disabled="@_isLoadingData" Searchable SearchPlaceholder="Search name, company or phone" />
+        </div>
+        <div class="grid gap-1 text-sm">
+            <label for="ledger-date-filter" class="font-medium">Date Range</label>
+            <AppSelect TValue="DateFilter" id="ledger-date-filter" class="w-full" Value="@_selectedFilter" ValueChanged="OnDateFilterChanged" ValueExpression="@(() => _selectedFilter)" Options="@DateOptions" Disabled="@_isLoadingData" />
+        </div>
+        <div class="flex gap-2">
+            <AppButton OnClick="FetchLedgerDataAsync" Loading="@_isLoadingData" Disabled="@(_selectedCustomer is null)"><AppIcon Name="search" /> Generate</AppButton>
+            @if (_hasGenerated && _ledgerEntries.Count > 0)
+            {
+                <AppButton Secondary OnClick="DownloadStatementPdf" Disabled="@_isLoadingData"><AppIcon Name="download" /> PDF</AppButton>
+            }
+        </div>
+    </div>
+
+    @if (_isLoadingData)
+    {
+        <AppStatementSkeleton Label="Loading customer ledger statement" />
+    }
+    else if (!_hasGenerated)
+    {
+        <p class="rounded-lg border border-line bg-surface p-4 text-sm text-muted">Select a customer and click Generate to view the ledger statement.</p>
+    }
+    else if (_selectedCustomer is not null)
+    {
+        <section class="grid grid-cols-2 gap-2.5 lg:grid-cols-4" aria-label="Ledger summary">
+            <div class="@Metric"><span class="text-xs text-muted">Opening Balance</span><strong class="@MetricValue">@FormatBalance(_openingBalance)</strong></div>
+            <div class="@Metric"><span class="text-xs text-muted">Total Debits (Sales)</span><strong class="@MetricValue">&#8377;@_totalPeriodDebit.ToString("N2")</strong></div>
+            <div class="@Metric"><span class="text-xs text-muted">Total Credits (Receipts)</span><strong class="@MetricValue">&#8377;@_totalPeriodCredit.ToString("N2")</strong></div>
+            <div class="@Metric"><span class="text-xs text-muted">Closing Balance</span><strong class="@MetricValue">@FormatBalance(_closingBalance)</strong></div>
+        </section>
+
+        <div class="statement-card overflow-x-auto">
+
+            <div class="printable-statement">
+                <!-- Statement Header -->
+                <div class="statement-header d-flex justify-between align-center">
+                    <div class="d-flex align-center gap-4">
+                        @if (!string.IsNullOrEmpty(BrandingService.Current.LogoUrl))
+                        {
+                            <img src="@BrandingService.Current.LogoUrl" class="company-logo" alt="Logo" />
+                        }
+                        <div>
+                            <div style="font-size: 1.3rem; font-weight: 900; letter-spacing: -0.5px;">
+                                @(!string.IsNullOrEmpty(BrandingService.Current.DisplayName) ? BrandingService.Current.DisplayName : "VIKASH IRON & STEEL")
+                            </div>
+                            <div style="font-size: 0.75rem; color: #475569;">
+                                @BrandingService.Current.AddressLine1, @BrandingService.Current.City, @BrandingService.Current.State - @BrandingService.Current.PinCode
+                            </div>
+                            <div style="font-size: 0.75rem; color: #475569;">
+                                Email: @BrandingService.Current.Email | GSTIN: 10CTHPS4609D2ZY
+                            </div>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="statement-title">Ledger Statement</div>
+                        <div style="font-size: 0.8rem; text-align: right; color: #475569; margin-top: 4px;">
+                            Period: @_dateRange.Start?.ToString("dd MMM yyyy") to @_dateRange.End?.ToString("dd MMM yyyy")
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Info Grid -->
+                <div class="info-grid">
+                    <div class="info-block">
+                        <h3>Statement For</h3>
+                        <p class="bold-value" style="font-size: 0.95rem;">
+                            @(_selectedCustomer.CompanyName ?? $"{_selectedCustomer.FirstName} {_selectedCustomer.LastName}")
+                        </p>
+                        @if (_selectedCustomer.CompanyName != null)
+                        {
+                            <p>Contact: @_selectedCustomer.FirstName @_selectedCustomer.LastName</p>
+                        }
+                        <p>Address: @(_selectedCustomer.Address ?? "N/A")</p>
+                        <p>Phone: @_selectedCustomer.Phone</p>
+                        <p>GSTIN: @(_selectedCustomer.Gstin ?? "N/A")</p>
+                    </div>
+                    <div class="info-block" style="text-align: right;">
+                        <h3>Account Summary</h3>
+                        <p>Account Number: <span class="bold-value">@_selectedCustomer.AccountNumber</span></p>
+                        <p>Opening Balance: <span class="bold-value">@FormatBalance(_openingBalance)</span></p>
+                        <p>Total Debits (Sales): <span class="bold-value">₹@_totalPeriodDebit.ToString("N2")</span></p>
+                        <p>Total Credits (Receipts): <span class="bold-value">₹@_totalPeriodCredit.ToString("N2")</span></p>
+                        <p style="font-size: 0.95rem; border-top: 1px solid #cbd5e1; padding-top: 4px; margin-top: 4px;">
+                            Closing Balance: <span class="bold-value">@FormatBalance(_closingBalance)</span>
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Table -->
+                <table class="erp-table statement-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 15%;">Date</th>
+                            <th style="width: 45%;">Particulars / Remarks</th>
+                            <th style="width: 13%;" class="text-right">Debit (Dr)</th>
+                            <th style="width: 13%;" class="text-right">Credit (Cr)</th>
+                            <th style="width: 14%;" class="text-right">Balance</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <!-- Opening Balance Row -->
+                        <tr>
+                            <td>@_dateRange.Start?.ToString("dd MMM yyyy")</td>
+                            <td><i>Opening Balance B/F</i></td>
+                            <td class="text-right">-</td>
+                            <td class="text-right">-</td>
+                            <td class="text-right balance-amount">@FormatBalance(_openingBalance)</td>
+                        </tr>
+
+                        @foreach (var entry in _ledgerEntries)
+                        {
+                            <tr>
+                                <td>@entry.TransactionDate.ToKolkataTime().ToString("dd MMM yyyy")</td>
+                                <td>
+                                    <strong>@entry.TransactionType</strong>
+                                    @if (!string.IsNullOrEmpty(entry.Remarks))
+                                    {
+                                        <span style="color: #64748b; font-size: 0.75rem; margin-left: 8px;">@entry.Remarks</span>
+                                    }
+                                </td>
+                                <td class="text-right debit-amount">
+                                    @(entry.Debit > 0 ? $"₹{entry.Debit:N2}" : "-")
+                                </td>
+                                <td class="text-right credit-amount">
+                                    @(entry.Credit > 0 ? $"₹{entry.Credit:N2}" : "-")
+                                </td>
+                                <td class="text-right balance-amount">
+                                    @FormatBalance(entry.RunningBalance)
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+
+                <div class="d-flex justify-between align-end mt-12">
+                    <div style="font-size: 0.75rem; color: #64748b;">
+                        Generated on: @DateTime.Now.ToString("dd MMM yyyy HH:mm")<br />
+                        This is a computer generated ledger statement.
+                    </div>
+                    <div style="text-align: right; width: 240px; border-top: 1px solid #0f172a; padding-top: 8px;">
+                        <div style="font-size: 0.8rem; font-weight: 700;">Authorised Signatory</div>
+                        <div style="font-size: 0.72rem; color: #475569; margin-top: 2px;">
+                            for @(!string.IsNullOrEmpty(BrandingService.Current.DisplayName) ? BrandingService.Current.DisplayName : "VIKASH IRON & STEEL")
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private const string Metric = "min-w-0 rounded-lg border border-line bg-surface px-3 py-2.5";
+    private const string MetricValue = "mt-1 block break-words text-base font-bold tabular-nums";
+
+    private static readonly AppSelectOption[] DateOptions =
+    [
+        AppSelectOption.From(DateFilter.CurrentMonth, "Current Month"),
+        AppSelectOption.From(DateFilter.PastMonth, "Past Month"),
+        AppSelectOption.From(DateFilter.Last6Months, "Last 6 Months"),
+        AppSelectOption.From(DateFilter.FinancialYear, "Financial Year"),
+        AppSelectOption.From(DateFilter.PastYear, "Past Year"),
+        AppSelectOption.From(DateFilter.AllTime, "All Time")
+    ];
+
+    private AppSelectOption[] CustomerOptions =>
+    [
+        AppSelectOption.From("", "Select customer"),
+        .. _customers.Select(c => AppSelectOption.From(c.Id,
+            c.CompanyName is { Length: > 0 } ? $"{c.CompanyName} ({c.FirstName} {c.LastName})" : $"{c.FirstName} {c.LastName}")
+            with { SearchText = c.Phone })
+    ];
+
+    private string SelectedCustomerValue
+    {
+        get => _selectedCustomer?.Id.ToString() ?? "";
+        set
+        {
+            var customer = Guid.TryParse(value, out var id) ? _customers.FirstOrDefault(c => c.Id == id) : null;
+            if (customer?.Id == _selectedCustomer?.Id) return;
+            _selectedCustomer = customer;
+            _hasGenerated = false;
+            _ledgerEntries.Clear();
+        }
+    }
+
+
+    public enum DateFilter
+    {
+        CurrentMonth,
+        PastMonth,
+        Last6Months,
+        FinancialYear,
+        PastYear,
+        AllTime
+    }
+
+    private List<CustomerListDto> _customers = new();
+    private CustomerListDto? _selectedCustomer;
+    
+    private DateFilter _selectedFilter = DateFilter.CurrentMonth;
+    private AppDateRange _dateRange = new(null, null);
+
+    private List<CustomerLedgerEntryDto> _ledgerEntries = new();
+    private bool _isLoadingData = false;
+    private bool _hasGenerated = false;
+
+    private decimal _openingBalance = 0;
+    private decimal _totalPeriodDebit = 0;
+    private decimal _totalPeriodCredit = 0;
+    private decimal _closingBalance = 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            UpdateDateRangeForFilter();
+            _customers = await CustomerService.GetCustomersAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Error($"Error loading customers: {ex.Message}");
+        }
+    }
+
+    private async Task OnDateFilterChanged(DateFilter newFilter)
+    {
+        _selectedFilter = newFilter;
+        UpdateDateRangeForFilter();
+        if (_selectedCustomer != null)
+        {
+            await FetchLedgerDataAsync();
+        }
+    }
+
+    private void UpdateDateRangeForFilter()
+    {
+        var today = DateTime.Today;
+        DateTime? start = null;
+        DateTime? end = null;
+
+        switch (_selectedFilter)
+        {
+            case DateFilter.CurrentMonth:
+                start = new DateTime(today.Year, today.Month, 1);
+                end = start.Value.AddMonths(1).AddDays(-1);
+                break;
+            case DateFilter.PastMonth:
+                start = new DateTime(today.Year, today.Month, 1).AddMonths(-1);
+                end = start.Value.AddMonths(1).AddDays(-1);
+                break;
+            case DateFilter.Last6Months:
+                start = today.AddMonths(-6);
+                end = today;
+                break;
+            case DateFilter.FinancialYear:
+                var currentYear = today.Month >= 4 ? today.Year : today.Year - 1;
+                start = new DateTime(currentYear, 4, 1);
+                end = new DateTime(currentYear + 1, 3, 31);
+                break;
+            case DateFilter.PastYear:
+                start = today.AddYears(-1);
+                end = today;
+                break;
+            case DateFilter.AllTime:
+                start = null;
+                end = null;
+                break;
+        }
+
+        _dateRange = new AppDateRange(start, end);
+    }
+
+    private async Task FetchLedgerDataAsync()
+    {
+        if (_selectedCustomer == null) return;
+
+        _isLoadingData = true;
+        _hasGenerated = false;
+        try
+        {
+            var allEntries = await CustomerService.GetCustomerLedgerAsync(_selectedCustomer.Id);
+
+            var start = _dateRange.Start ?? DateTime.Today.AddDays(-30);
+            var end = _dateRange.End ?? DateTime.Today;
+
+            // Start and end are nullable local dates. We match their date parts in local time.
+            var entriesBefore = allEntries
+                .Where(e => e.TransactionDate.ToKolkataTime().Date < start.Date)
+                .OrderBy(e => e.TransactionDate)
+                .ToList();
+
+            _ledgerEntries = allEntries
+                .Where(e => e.TransactionDate.ToKolkataTime().Date >= start.Date && e.TransactionDate.ToKolkataTime().Date <= end.Date)
+                .OrderBy(e => e.TransactionDate)
+                .ToList();
+
+            _openingBalance = entriesBefore.LastOrDefault()?.RunningBalance ?? 0;
+            _totalPeriodDebit = _ledgerEntries.Sum(e => e.Debit);
+            _totalPeriodCredit = _ledgerEntries.Sum(e => e.Credit);
+            _closingBalance = _ledgerEntries.LastOrDefault()?.RunningBalance ?? _openingBalance;
+
+            _hasGenerated = true;
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Error($"Error fetching ledger data: {ex.Message}");
+        }
+        finally
+        {
+            _isLoadingData = false;
+        }
+    }
+
+    private string FormatBalance(decimal amount)
+    {
+        if (amount == 0) return "₹0.00";
+        return amount > 0 ? $"₹{amount:N2} (Cr)" : $"₹{Math.Abs(amount):N2} (Dr)";
+    }
+
+    private async Task DownloadStatementPdf()
+    {
+        if (_selectedCustomer == null) return;
+        
+        try
+        {
+            _isLoadingData = true;
+            StateHasChanged();
+            
+            var pdfBytes = await CustomerService.GetLedgerPdfAsync(
+                _selectedCustomer.Id, 
+                _dateRange?.Start, 
+                _dateRange?.End);
+                
+            if (pdfBytes != null)
+            {
+                var name = _selectedCustomer.CompanyName ?? $"{_selectedCustomer.FirstName}_{_selectedCustomer.LastName}";
+                var cleanName = name.Replace(" ", "_").Replace("/", "_").Replace("\\", "_");
+                var filename = $"Ledger_Statement_{cleanName}_{DateTime.Today:ddMMyyyy}.pdf";
+                
+                using var streamRef = new DotNetStreamReference(new MemoryStream(pdfBytes));
+                await JSRuntime.InvokeVoidAsync("downloadFileFromStream", filename, streamRef);
+            }
+            else
+            {
+                Snackbar.Error("Failed to generate PDF.");
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Error($"Error: {ex.Message}");
+        }
+        finally
+        {
+            _isLoadingData = false;
+            StateHasChanged();
+        }
+    }
+}

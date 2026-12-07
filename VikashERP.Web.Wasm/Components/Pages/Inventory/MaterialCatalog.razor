@@ -1,0 +1,348 @@
+@page "/material-catalog"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using VikashERP.Web.Wasm.Models
+@inject IProductWebService ProductService
+@inject INotificationService Notification
+
+<PageTitle>Material Catalog | Vikash Iron &amp; Steel</PageTitle>
+
+<section class="min-w-0 space-y-3">
+    <PageHeader Title="Material Catalog" Section="Inventory" Description="Find and compare material specifications." />
+
+    <div class="min-w-0 space-y-2">
+        <div class="erp-table-toolbar grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center">
+            <label for="material-search" class="erp-search-field col-span-2 flex min-h-9 min-w-0 items-center gap-2 rounded-md border border-line bg-surface px-2.5 text-muted focus-within:ring-2 focus-within:ring-primary">
+                <AppIcon Name="search" Size="17" Class="shrink-0" />
+                <span class="sr-only">Search materials</span>
+                <input id="material-search" class="min-w-0 flex-1 bg-transparent py-2 text-sm text-ink outline-none" type="search"
+                       placeholder="Search name, size or HSN" @bind="_searchQuery" @bind:event="oninput" />
+            </label>
+            <AppSelect id="material-category" aria-label="Category" class="min-h-9 sm:min-w-32"
+                       @bind-Value="_selectedCategory" Options="@_categoryOptions" Disabled="@(_isLoading || _loadFailed)" />
+            <button type="button" class="@OutlineButton" aria-expanded="@Aria(_filtersOpen)" aria-controls="material-filters"
+                    disabled="@(_isLoading || _loadFailed)" @onclick="() => _filtersOpen = !_filtersOpen">
+                <AppIcon Name="filter" Size="16" /> More filters
+            </button>
+        </div>
+
+        <div id="material-filters" hidden="@(!_filtersOpen)" class="rounded-lg border border-line bg-surface p-3">
+            <div class="grid items-end gap-3 sm:grid-cols-3">
+                <div class="grid min-w-0 gap-1">
+                    <label for="material-size" class="text-sm font-medium">Material size</label>
+                    <AppSelect id="material-size" @bind-Value="_selectedSize" Options="@_sizeOptions" Searchable SearchPlaceholder="Search sizes" />
+                </div>
+                <div class="grid min-w-0 gap-1">
+                    <label for="material-thickness" class="text-sm font-medium">Thickness</label>
+                    <AppSelect id="material-thickness" @bind-Value="_selectedThickness" Options="@_thicknessOptions" />
+                </div>
+                <label class="flex min-h-9 items-center gap-2 text-sm">
+                    <input class="size-4 accent-primary" type="checkbox" @bind="_onlyActive" />
+                    Active materials only
+                </label>
+            </div>
+        </div>
+
+        @if (!_loadFailed)
+        {
+            <div class="flex flex-wrap gap-2" role="group" aria-label="Material categories">
+                @if (_isLoading)
+                {
+                    <AppSkeleton Class="h-9 w-24" />
+                    <AppSkeleton Class="h-9 w-16" />
+                    <AppSkeleton Class="h-9 w-20" />
+                    <AppSkeleton Class="h-9 w-16" />
+                }
+                else
+                {
+                    @foreach (var category in _categoryOptions)
+                    {
+                        var selected = Same(_selectedCategory, category.Value);
+                        <button @key="category.Value" type="button" aria-pressed="@Aria(selected)" class="@CategoryButton(selected)"
+                                @onclick="() => _selectedCategory = category.Value">@category.Label</button>
+                    }
+                }
+            </div>
+        }
+
+        @if (!_isLoading && !_loadFailed && HasActiveFilters)
+        {
+            <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Applied filters">
+                @if (_selectedCategory.Length != 0)
+                {
+                    <button type="button" class="@FilterChip" aria-label="Clear category filter" @onclick="() => _selectedCategory = string.Empty">@_selectedCategory <span aria-hidden="true">&times;</span></button>
+                }
+                @if (_selectedSize.Length != 0)
+                {
+                    <button type="button" class="@FilterChip" aria-label="Clear size filter" @onclick="() => _selectedSize = string.Empty">Size: @_selectedSize <span aria-hidden="true">&times;</span></button>
+                }
+                @if (_selectedThickness.Length != 0)
+                {
+                    <button type="button" class="@FilterChip" aria-label="Clear thickness filter" @onclick="() => _selectedThickness = string.Empty">Thickness: @_selectedThickness <span aria-hidden="true">&times;</span></button>
+                }
+                @if (!_onlyActive)
+                {
+                    <button type="button" class="@FilterChip" aria-label="Hide inactive materials" @onclick="() => _onlyActive = true">Includes inactive <span aria-hidden="true">&times;</span></button>
+                }
+                <button type="button" class="min-h-9 px-2 text-sm font-medium text-link hover:underline" @onclick="ResetFilters">Clear all</button>
+            </div>
+        }
+    </div>
+
+    @if (_loadFailed)
+    {
+        <div role="alert" class="space-y-3 rounded-lg border border-line bg-surface p-5">
+            <p>The material catalog could not be loaded.</p>
+            <button type="button" class="@OutlineButton" @onclick="LoadProductsData">Try again</button>
+        </div>
+    }
+    else
+    {
+        var matching = _isLoading ? [] : GetFilteredProducts();
+        <section aria-label="Catalog results" aria-busy="@Aria(_isLoading)" class="erp-table-frame overflow-hidden">
+            <div class="erp-table-count flex items-center">
+                @if (_isLoading)
+                {
+                    <span class="sr-only" role="status">Loading materials</span>
+                    <AppSkeleton Class="h-3 w-20" />
+                }
+                else
+                {
+                    <p aria-live="polite">@matching.Count @(matching.Count == 1 ? "material" : "materials")</p>
+                }
+            </div>
+            @if (!_isLoading && matching.Count == 0)
+            {
+                <div class="space-y-2 p-5">
+                    <h2 class="font-semibold">No materials found</h2>
+                    <p class="text-sm text-muted">@(_products.Count == 0 ? "There are no materials in the catalog yet." : "No materials match the current filters.")</p>
+                    @if (HasActiveFilters)
+                    {
+                        <button type="button" class="@OutlineButton" @onclick="ResetFilters">Clear filters</button>
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="@ColumnHeader" aria-hidden="true">
+                    <span>Material</span><span>Size / thickness</span><span class="text-right">Kg / piece</span><span>Unit</span><span>HSN</span>
+                </div>
+                <ul class="divide-y divide-line" aria-label="Materials">
+                    @if (_isLoading)
+                    {
+                        @for (var i = 0; i < 6; i++)
+                        {
+                            <li aria-hidden="true" class="@RowClass">
+                                <span class="flex min-w-0 items-center gap-2">
+                                    <AppSkeleton Class="size-4 shrink-0" />
+                                    <AppSkeleton Class="size-8 shrink-0" />
+                                    <span class="grid w-full max-w-32 gap-1"><AppSkeleton Class="h-4 w-full" /><AppSkeleton Class="h-3 w-2/3 md:hidden" /></span>
+                                </span>
+                                <AppSkeleton Class="hidden h-4 w-3/4 md:block" />
+                                <span class="grid justify-items-end gap-1"><AppSkeleton Class="h-4 w-12" /><AppSkeleton Class="h-3 w-8 md:hidden" /></span>
+                                <AppSkeleton Class="hidden h-4 w-10 md:block" />
+                                <AppSkeleton Class="hidden h-4 w-12 md:block" />
+                            </li>
+                        }
+                    }
+                    else
+                    {
+                        @foreach (var entry in matching)
+                        {
+                            var product = entry.Product;
+                            var preview = entry.MatchingVariants.FirstOrDefault();
+                            var expanded = _expandedId == product.Id;
+                            var detailId = $"material-specs-{product.Id:N}";
+                            <li @key="product.Id">
+                                <button type="button" class="@($"{RowClass} {RowButton} {(expanded ? "bg-canvas" : "")}")" aria-expanded="@Aria(expanded)"
+                                        aria-controls="@(expanded ? detailId : null)" @onclick="() => _expandedId = expanded ? null : product.Id">
+                                    <span class="flex min-w-0 items-center gap-2">
+                                        <AppIcon Name="chevron" Size="16" Class="@(expanded ? "shrink-0 text-muted" : "shrink-0 -rotate-90 text-muted")" />
+                                        <span class="grid size-8 shrink-0 place-items-center rounded-md border border-line bg-surface text-muted">
+                                            @if (!string.IsNullOrWhiteSpace(product.ProductImageUrl))
+                                            {
+                                                <img src="@product.ProductImageUrl" alt="" loading="lazy" decoding="async" class="size-7 object-contain" />
+                                            }
+                                            else
+                                            {
+                                                <AppIcon Name="box" Size="17" />
+                                            }
+                                        </span>
+                                        <span class="min-w-0">
+                                            <span class="block break-words font-semibold">@product.Name</span>
+                                            <span class="block break-words text-xs text-muted md:hidden">@Dimension(preview)@VariantSuffix(entry.MatchingVariants.Count)</span>
+                                        </span>
+                                    </span>
+                                    <span class="hidden min-w-0 break-words text-muted md:block">@Dimension(preview)@VariantSuffix(entry.MatchingVariants.Count)</span>
+                                    <span class="text-right tabular-nums">
+                                        <span class="font-semibold">@Weight(preview)</span>
+                                        @if (preview is not null)
+                                        {
+                                            <span class="text-xs text-muted md:sr-only"> kg/pc</span>
+                                        }
+                                        <span class="block text-xs text-muted md:hidden">@product.SellingUnit</span>
+                                    </span>
+                                    <span class="hidden text-muted md:block">@product.SellingUnit</span>
+                                    <span class="hidden min-w-0 break-words text-muted tabular-nums md:block">@Display(product.HsnCode)</span>
+                                </button>
+
+                                @if (expanded)
+                                {
+                                    <section id="@detailId" aria-label="@($"Specifications for {product.Name}")" class="border-t border-line bg-canvas px-3 py-3 md:pl-10">
+                                        <div class="min-w-0 rounded-md border border-line bg-surface">
+                                            <div class="px-3 py-2">
+                                                <h2 class="text-sm font-semibold">Variants</h2>
+                                                <p class="break-words text-xs text-muted">@product.CategoryName &middot; HSN @Display(product.HsnCode) &middot; @(product.IsActive ? "Active" : "Inactive")</p>
+                                                @if (entry.MatchingVariants.Count != entry.AvailableVariants.Count)
+                                                {
+                                                    <p class="mt-1 text-xs text-muted">Showing @entry.MatchingVariants.Count of @entry.AvailableVariants.Count variants for the current filters.</p>
+                                                }
+                                            </div>
+                                            @if (entry.MatchingVariants.Count == 0)
+                                            {
+                                                <p class="border-t border-line px-3 py-3 text-sm text-muted">No @(_onlyActive ? "active " : "")variants recorded.</p>
+                                            }
+                                            else
+                                            {
+                                                <table class="erp-table erp-table--compact w-full table-fixed border-collapse text-left text-xs sm:text-sm">
+                                                    <caption class="sr-only">Variants for @product.Name</caption>
+                                                    <thead class="border-y border-line bg-canvas text-muted">
+                                                        <tr><th scope="col" class="w-2/5 px-3 py-2">Size</th><th scope="col" class="px-3 py-2">Thickness</th><th scope="col" class="px-3 py-2 text-right">Kg / piece</th></tr>
+                                                    </thead>
+                                                    <tbody class="divide-y divide-line">
+                                                        @foreach (var variant in entry.MatchingVariants)
+                                                        {
+                                                            <tr @key="variant.Id">
+                                                                <th scope="row" class="break-words px-3 py-2 font-medium">@Display(variant.Size) @(!variant.IsActive ? "(inactive)" : "")</th>
+                                                                <td class="break-words px-3 py-2 text-muted">@Display(variant.Thickness)</td>
+                                                                <td class="break-words px-3 py-2 text-right tabular-nums">@Weight(variant)</td>
+                                                            </tr>
+                                                        }
+                                                    </tbody>
+                                                </table>
+                                            }
+                                        </div>
+                                        @if (product.SubImages.Count > 0)
+                                        {
+                                            <details class="mt-2 text-sm">
+                                                <summary class="cursor-pointer py-2 font-medium text-link">Product gallery</summary>
+                                                <div class="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+                                                    @foreach (var image in product.SubImages)
+                                                    {
+                                                        <img src="@image.ImageUrl" alt="@(string.IsNullOrWhiteSpace(image.Description) ? product.Name : image.Description)"
+                                                             loading="lazy" decoding="async" class="aspect-square w-full rounded-md border border-line bg-surface object-contain" />
+                                                    }
+                                                </div>
+                                            </details>
+                                        }
+                                    </section>
+                                }
+                            </li>
+                        }
+                    }
+                </ul>
+            }
+        </section>
+    }
+</section>
+
+@code {
+    private const string OutlineButton = "inline-flex min-h-9 items-center justify-center gap-2 rounded-md border border-line bg-surface px-3 text-sm font-medium text-ink hover:bg-canvas focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60";
+    private const string FilterChip = "inline-flex min-h-9 items-center gap-2 rounded-md border border-line bg-surface px-2.5 text-xs font-medium text-ink hover:bg-canvas focus-visible:ring-2 focus-visible:ring-primary";
+    private const string DesktopColumns = "md:grid-cols-[minmax(0,2fr)_minmax(0,1.35fr)_minmax(0,0.8fr)_minmax(0,0.5fr)_minmax(0,0.8fr)]";
+    private const string ColumnHeader = "erp-table-grid-header hidden items-center gap-3 md:grid " + DesktopColumns;
+    private const string RowClass = "erp-table-grid-row grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 text-left " + DesktopColumns;
+    private const string RowButton = "cursor-pointer text-ink hover:bg-canvas focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary";
+
+    private bool _isLoading = true;
+    private bool _loadFailed;
+    private bool _filtersOpen;
+    private bool _onlyActive = true;
+    private Guid? _expandedId;
+    private string _searchQuery = string.Empty;
+    private string _selectedCategory = string.Empty;
+    private string _selectedSize = string.Empty;
+    private string _selectedThickness = string.Empty;
+    private List<ProductDto> _products = [];
+    private IReadOnlyList<AppSelectOption> _categoryOptions = [AppSelectOption.From("", "All materials")];
+    private IReadOnlyList<AppSelectOption> _sizeOptions = [AppSelectOption.From("", "All sizes")];
+    private IReadOnlyList<AppSelectOption> _thicknessOptions = [AppSelectOption.From("", "All thicknesses")];
+
+    protected override Task OnInitializedAsync() => LoadProductsData();
+
+    private async Task LoadProductsData()
+    {
+        _isLoading = true;
+        _loadFailed = false;
+        try
+        {
+            _products = await ProductService.GetProductsWithVariantsAsync();
+            _categoryOptions = Options("All materials", _products.Select(p => p.CategoryName));
+            _sizeOptions = Options("All sizes", _products.SelectMany(p => p.Variants).Select(v => v.Size));
+            _thicknessOptions = Options("All thicknesses", _products.SelectMany(p => p.Variants).Select(v => v.Thickness));
+        }
+        catch (Exception error) when (error is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+            _loadFailed = true;
+            Notification.Warning("The material catalog could not be loaded.");
+        }
+        finally { _isLoading = false; }
+    }
+
+    private static List<AppSelectOption> Options(string all, IEnumerable<string> values) =>
+        [AppSelectOption.From("", all), .. values.Where(Present).Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(value => value, StringComparer.OrdinalIgnoreCase).Select(value => AppSelectOption.From(value, value))];
+
+    private static string CategoryButton(bool selected) =>
+        "min-h-9 max-w-full rounded-md border px-3 py-1 text-sm font-medium break-words focus-visible:ring-2 focus-visible:ring-primary " +
+        (selected ? "border-ink bg-ink text-surface" : "border-line bg-surface text-ink hover:bg-canvas");
+
+    private bool HasActiveFilters => !string.IsNullOrWhiteSpace(_searchQuery) || _selectedCategory.Length != 0 ||
+        _selectedSize.Length != 0 || _selectedThickness.Length != 0 || !_onlyActive;
+
+    private void ResetFilters()
+    {
+        _searchQuery = _selectedCategory = _selectedSize = _selectedThickness = string.Empty;
+        _onlyActive = true;
+    }
+
+    private List<CatalogEntry> GetFilteredProducts()
+    {
+        var search = _searchQuery.Trim();
+        var dimensionFilters = _selectedSize.Length != 0 || _selectedThickness.Length != 0;
+        var results = new List<CatalogEntry>();
+
+        foreach (var product in _products.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            if ((_onlyActive && !product.IsActive) ||
+                (_selectedCategory.Length != 0 && !Same(product.CategoryName, _selectedCategory)))
+                continue;
+
+            var nameMatch = search.Length == 0 || Contains(product.Name, search) ||
+                Contains(product.CategoryName, search) || Contains(product.HsnCode, search);
+            var variants = product.Variants.Where(v => !_onlyActive || v.IsActive).ToList();
+            var matching = variants.Where(v =>
+                (_selectedSize.Length == 0 || Same(v.Size, _selectedSize)) &&
+                (_selectedThickness.Length == 0 || Same(v.Thickness, _selectedThickness)) &&
+                (nameMatch || Contains(v.Size, search) || Contains(v.Thickness, search) || Contains(Dimension(v), search))).ToList();
+
+            if ((dimensionFilters || !nameMatch) && matching.Count == 0)
+                continue;
+
+            results.Add(new CatalogEntry(product, variants, matching));
+        }
+
+        return results;
+    }
+
+    private static bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+    private static bool Contains(string? value, string term) => value?.Contains(term, StringComparison.OrdinalIgnoreCase) == true;
+    private static bool Present(string? value) => !string.IsNullOrWhiteSpace(value) && !Same(value, "N/A") && value != "-";
+    private static string Display(string? value) => Present(value) ? value! : "—";
+    private static string Dimension(ProductVariantDto? variant) => variant is null ? "—" :
+        Present(variant.Thickness) ? $"{Display(variant.Size)} / {variant.Thickness}" : Display(variant.Size);
+    private static string VariantSuffix(int count) => count > 1 ? $" +{count - 1} more" : string.Empty;
+    private static string Weight(ProductVariantDto? variant) => variant?.UnitPcsToKg.ToString("0.###") ?? "—";
+    private static string Aria(bool value) => value ? "true" : "false";
+
+    private sealed record CatalogEntry(ProductDto Product, List<ProductVariantDto> AvailableVariants, List<ProductVariantDto> MatchingVariants);
+}

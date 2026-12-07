@@ -1,0 +1,209 @@
+@page "/brokers"
+@using VikashERP.Web.Wasm.Models.Brokers
+@using VikashERP.Web.Wasm.Services.Interfaces
+@inject IBrokerWebService BrokerService
+@inject INotificationService Snackbar
+<PageTitle>Broker Master</PageTitle>
+
+<header class="erp-page-heading erp-heading-spaced flex flex-wrap items-start justify-between gap-3">
+    <div>
+        <h1 class="text-xl font-semibold text-ink">Broker Master</h1>
+        <p class="mt-1 text-sm text-muted">Manage broker accounts and commission balances.</p>
+    </div>
+    <AppButton OnClick="OpenAddDialog"><AppIcon Name="plus" Size="16" /> Add Broker</AppButton>
+</header>
+
+<div class="mb-4 grid gap-3 sm:grid-cols-2">
+    <StatCard Label="Total Brokers" Value="@_brokers.Count.ToString()" Hint="Active accounts" />
+    <StatCard Label="Total Balance Payable" Value="@($"₹{_brokers.Sum(b => b.CurrentBalance):N2}")" Hint="Current dues" />
+</div>
+
+<AppTable TItem="BrokerListDto" Items="_brokers" Columns="TableColumns" Label="Brokers"
+          SearchLabel="Search brokers" EmptyMessage="No matching brokers." Loading="_isLoading" OnRefresh="LoadDataAsync">
+    <Actions Context="item">
+        <AppButton Secondary aria-label="@($"Edit {item.Name}")" OnClick="() => OpenEditDialog(item)">Edit</AppButton>
+        <AppButton Secondary aria-label="@($"Delete {item.Name}")" OnClick="() => _pendingDelete = item">Delete</AppButton>
+    </Actions>
+</AppTable>
+
+<AppModal Open="_isDialogVisible" Busy="_isSaving" Title="@(_editingId is null ? "New Broker" : "Edit Broker")" OnClose="CloseDrawer">
+    <EditForm Model="_formModel" OnValidSubmit="SaveAsync" novalidate>
+        <FluentValidationValidator />
+        <div class="grid gap-3 sm:grid-cols-2">
+            <div>
+                <label class="grid gap-1 text-sm font-medium text-ink">Broker Name
+                    <InputText @bind-Value="_formModel.Name" aria-label="Broker Name" class="@FormField" />
+                </label>
+                <ValidationMessage For="@(() => _formModel.Name)" />
+            </div>
+            <div>
+                <label class="grid gap-1 text-sm font-medium text-ink">Phone Number
+                    <InputText @bind-Value="_formModel.Phone" aria-label="Phone Number" class="@FormField" type="tel" />
+                </label>
+                <ValidationMessage For="@(() => _formModel.Phone)" />
+            </div>
+            <div>
+                <label class="grid gap-1 text-sm font-medium text-ink">Address
+                    <InputTextArea @bind-Value="_formModel.Address" aria-label="Address" class="@FormField" rows="3" />
+                </label>
+                <ValidationMessage For="@(() => _formModel.Address)" />
+            </div>
+            @if (_editingId is null)
+            {
+            <div>
+                <label class="grid gap-1 text-sm font-medium text-ink">Opening Balance
+                    <InputNumber @bind-Value="_formModel.OpeningBalance" aria-label="Opening Balance" class="@FormField" step="any" />
+                </label>
+            </div>
+                <p class="text-xs text-muted sm:col-span-2">Use a negative amount for debit and a positive amount for credit.</p>
+            }
+        </div>
+        <div class="mt-5 flex flex-wrap justify-end gap-2">
+            <AppButton Secondary Disabled="_isSaving" OnClick="CloseDrawer">Cancel</AppButton>
+            <AppButton Type="submit" Loading="_isSaving">Save Broker</AppButton>
+        </div>
+    </EditForm>
+</AppModal>
+
+<ConfirmationModal IsVisible="@(_pendingDelete is not null)" Title="Delete Broker"
+                   Message="@($"Are you sure you want to delete '{_pendingDelete?.Name}'?")"
+                   ConfirmButtonText="Delete Broker" IsProcessing="_isDeleting"
+                   OnConfirm="DeleteConfirmedAsync" OnCancel="CancelDelete" />
+
+@code {
+    private List<BrokerListDto> _brokers = new();
+    private bool _isLoading = true;
+    private bool _isDialogVisible;
+    private bool _isSaving;
+    private Guid? _editingId;
+    private BrokerFormModel _formModel = new();
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDataAsync();
+    }
+    private async Task LoadDataAsync()
+    {
+        _isLoading = true;
+        try
+        {
+            _brokers = await BrokerService.GetBrokersAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Error($"Failed to load brokers: {ex.Message}");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+    private void OpenAddDialog()
+    {
+        _editingId = null;
+        _formModel = new BrokerFormModel();
+        _isDialogVisible = true;
+    }
+    private async Task OpenEditDialog(BrokerListDto item)
+    {
+        _editingId = item.Id;
+        var details = await BrokerService.GetBrokerByIdAsync(item.Id);
+        if (details != null)
+        {
+            _formModel = new BrokerFormModel
+            {
+                Id = details.Id,
+                Name = details.Name,
+                Phone = details.Phone,
+                Address = details.Address
+            };
+            _isDialogVisible = true;
+        }
+        else
+        {
+            Snackbar.Error("Failed to load broker details.");
+        }
+    }
+    private void CloseDrawer() => _isDialogVisible = false;
+
+    private async Task SaveAsync()
+    {
+        if (_isSaving) return;
+        _isSaving = true;
+        try
+        {
+            if (_editingId == null)
+            {
+                await BrokerService.CreateBrokerAsync(_formModel);
+                Snackbar.Success("Broker added successfully");
+            }
+            else
+            {
+                await BrokerService.UpdateBrokerAsync(_editingId.Value, _formModel);
+                Snackbar.Success("Broker updated successfully");
+            }
+            CloseDrawer();
+            await LoadDataAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Error($"Error saving broker: {ex.Message}");
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+    private const string FormField = "w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary";
+    private static readonly AppTableColumn<BrokerListDto>[] TableColumns =
+    [
+        new("Broker Name", x => x.Name, x => x.Name),
+        new("Phone", x => x.Phone, x => x.Phone),
+        new("Current Balance", x => FormatBalance(x.CurrentBalance), x => x.CurrentBalance, true)
+    ];
+
+    private static string FormatBalance(decimal amount) => amount switch
+    {
+        > 0 => $"₹{amount:N2} (Cr)",
+        < 0 => $"₹{Math.Abs(amount):N2} (Dr)",
+        _ => "₹0.00"
+    };
+
+    private BrokerListDto? _pendingDelete;
+    private bool _isDeleting;
+
+    private void CancelDelete()
+    {
+        if (!_isDeleting) _pendingDelete = null;
+    }
+
+    private async Task DeleteConfirmedAsync()
+    {
+        if (_pendingDelete is null || _isDeleting) return;
+        _isDeleting = true;
+        try
+        {
+            var id = _pendingDelete.Id;
+            if (await BrokerService.DeleteBrokerAsync(id))
+            {
+                _pendingDelete = null;
+                await LoadDataAsync();
+                if (_brokers.Any(x => x.Id == id))
+                    Snackbar.Warning("Delete accepted, but the record still appears in the directory.");
+                else
+                    Snackbar.Success("Broker deleted successfully");
+            }
+            else
+            {
+                Snackbar.Error("Failed to delete broker.");
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Error($"Failed to delete broker: {ex.Message}");
+        }
+        finally
+        {
+            _isDeleting = false;
+        }
+    }
+}

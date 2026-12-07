@@ -1,0 +1,23 @@
+<div class="space-y-4 rounded-lg border border-line bg-surface p-4" role="status">
+    <span class="sr-only">@Label</span>
+    <AppSkeleton Class="h-5 w-36" />
+    <AppGrid Class="gap-4 sm:grid-cols-2">
+        @for (var field = 0; field < Fields; field++)
+        {
+            <div class="space-y-2">
+                <AppSkeleton Class="h-3 w-24" />
+                <AppSkeleton Class="h-9 w-full" />
+            </div>
+        }
+    </AppGrid>
+    @if (LongField)
+    {
+        <AppSkeleton Class="h-20 w-full" />
+    }
+</div>
+
+@code {
+    [Parameter] public string Label { get; set; } = "Loading form";
+    [Parameter] public int Fields { get; set; } = 4;
+    [Parameter] public bool LongField { get; set; }
+}

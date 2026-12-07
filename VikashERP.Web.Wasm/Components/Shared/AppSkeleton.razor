@@ -1,0 +1,6 @@
+<span aria-hidden="true" class="@CssClass"></span>
+
+@code {
+    [Parameter] public string Class { get; set; } = "h-4 w-full";
+    private string CssClass => $"block rounded-md bg-line/70 motion-safe:animate-pulse {Class}";
+}

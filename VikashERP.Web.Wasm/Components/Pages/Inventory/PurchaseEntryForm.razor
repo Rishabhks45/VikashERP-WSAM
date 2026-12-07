@@ -1,0 +1,456 @@
+@page "/purchases/new"
+@using VikashERP.Web.Wasm.Models
+@using VikashERP.Web.Wasm.Services.Interfaces
+@using VikashERP.SharedKernel.Enums
+@inject IPurchaseWebService PurchaseService
+@inject ISupplierWebService SupplierService
+@inject IProductWebService ProductService
+@inject NavigationManager NavigationManager
+@inject INotificationService NotificationService
+
+<PageTitle>New Purchase Entry</PageTitle>
+
+<div style="padding-bottom: 1rem;">
+    <div class="mb-3">
+        <PageHeader Title="New Purchase Entry" Description="Record an incoming purchase invoice.">
+            <Actions><AppButton OnClick="GoBack" Secondary>Back</AppButton></Actions>
+        </PageHeader>
+    </div>
+
+    @if (isLoadingData)
+    {
+        <AppGrid Class="items-start gap-3 xl:grid-cols-3">
+            <div class="grid gap-3 xl:col-span-2">
+                <AppFormSkeleton Label="Loading purchase details" Fields="4" />
+                <AppTableSkeleton Label="Loading purchase materials" Columns="6" Rows="4" FilterControls="1" />
+            </div>
+            <AppFormSkeleton Label="Loading purchase totals" Fields="3" />
+        </AppGrid>
+    }
+    else
+    {
+        <div class="grid min-w-0 gap-3 xl:grid-cols-3">
+            <!-- LEFT: Invoice Details -->
+            <section class="min-w-0" aria-label="Invoice details">
+                <div class="overflow-hidden rounded-lg border border-line bg-surface">
+                    <!-- Card Header -->
+                    <div style="padding: 0.5rem 0.875rem; border-bottom: 1px solid var(--erp-line); display:flex; align-items:center; gap:0.4rem; background:var(--erp-canvas);">
+                        <AppIcon Name="invoice" Size="18" />
+                        <span style="font-size: 0.8rem; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; color: var(--erp-muted);">Invoice Details</span>
+                    </div>
+                    <!-- Form Fields - very tight -->
+                    <div style="padding: 0.625rem; display:flex; flex-direction:column; gap:0.4rem;">
+                        <div class="grid min-w-0 gap-1 text-xs font-medium text-muted">Supplier *
+                        @{
+                            var selectOptions1 = new List<AppSelectOption>();
+                            selectOptions1.Add(AppSelectOption.From(Guid.Empty, "-- Select Supplier --", disabled: true));
+                            foreach (var s in suppliers)
+                            {
+                                selectOptions1.Add(AppSelectOption.From(s.Id, s.Name));
+                            }
+                        }
+                        <AppSelect @bind-Value="purchaseDto.SupplierId" aria-label="Supplier *" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" Options="@selectOptions1" />
+</div>
+
+                        <label class="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted">Invoice Number *<input type="text" @bind="purchaseDto.InvoiceNumber" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Invoice Number *" placeholder="INV-1234" /></label>
+
+                        <div class="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted"><span>Invoice Date *</span><AppDatePicker @bind-Value="invoiceDate" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Invoice Date *"  /></div>
+
+                        <label class="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted">Vehicle No.<input type="text" @bind="purchaseDto.VehicleNumber" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Vehicle No." placeholder="UP 14 AB 1234" /></label>
+
+                        <label class="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted">Remarks<textarea rows="2" @bind="purchaseDto.Remarks" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Remarks" placeholder="Optional notes"></textarea></label>
+
+                        <div style="display:flex; gap:0.4rem;">
+                            <label class="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted">Freight ₹<input type="number" @bind="purchaseDto.FreightCharge" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Freight ₹" min="0" step="any" /></label>
+                            <label class="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted">Loading ₹<input type="number" @bind="purchaseDto.LoadingCharge" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Loading ₹" min="0" step="any" /></label>
+                        </div>
+
+                        <div style="display:flex; gap:0.4rem; margin-top:0.4rem;">
+                            <label class="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted">CGST (+)<input type="number" @bind="purchaseDto.CgstAmount" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="CGST (+)" min="0" step="any" /></label>
+                            <label class="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted">SGST (+)<input type="number" @bind="purchaseDto.SgstAmount" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="SGST (+)" min="0" step="any" /></label>
+                            <label class="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted">Round (+/-)<input type="number" @bind="purchaseDto.RoundingAmount" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Round (+/-)" step="any" /></label>
+                        </div>
+
+                        <!-- Net Amount Summary -->
+                        <div style="background:linear-gradient(135deg,rgba(99,102,241,0.08),rgba(139,92,246,0.08)); border:1px solid rgba(99,102,241,0.18); border-radius:8px; padding:0.6rem 0.75rem; margin-top:0.25rem;">
+                            <table aria-label="Purchase totals" class="erp-table erp-table--compact w-full border-collapse text-sm tabular-nums">
+                                <tr>
+                                    <td style="color:var(--erp-muted); padding:0.15rem 0;">Items</td>
+                                    <td style="text-align:right; font-weight:500; padding:0.15rem 0;">₹@ItemsTotal.ToString("N2")</td>
+                                </tr>
+                                <tr>
+                                    <td style="color:var(--erp-muted); padding:0.15rem 0;">Charges (F+L)</td>
+                                    <td style="text-align:right; font-weight:500; padding:0.15rem 0;">₹@((purchaseDto.FreightCharge + purchaseDto.LoadingCharge).ToString("N2"))</td>
+                                </tr>
+                                <tr>
+                                    <td style="color:var(--erp-muted); padding:0.15rem 0;">Taxes (CGST+SGST)</td>
+                                    <td style="text-align:right; font-weight:500; padding:0.15rem 0;">₹@((purchaseDto.CgstAmount + purchaseDto.SgstAmount).ToString("N2"))</td>
+                                </tr>
+                                <tr>
+                                    <td style="color:var(--erp-muted); padding:0.15rem 0;">Rounding</td>
+                                    <td style="text-align:right; font-weight:500; padding:0.15rem 0;">₹@purchaseDto.RoundingAmount.ToString("N2")</td>
+                                </tr>
+                                <tr>
+                                    <td colspan="2"><hr style="border:none; border-top:1px solid rgba(99,102,241,0.2); margin:0.3rem 0;" /></td>
+                                </tr>
+                                <tr>
+                                    <td style="font-weight:700; color:#6366f1; font-size:0.85rem;">Net Total</td>
+                                    <td style="text-align:right; font-weight:800; color:#6366f1; font-size:1rem;">₹@TotalAmount.ToString("N2")</td>
+                                </tr>
+                            </table>
+                        </div>
+                    </div>
+                    <!-- Footer Buttons -->
+                    <div style="padding:0.5rem 0.625rem; border-top:1px solid var(--erp-line); display:flex; justify-content:flex-end; gap:0.5rem; background:var(--erp-canvas);">
+                        <AppButton OnClick="GoBack" Secondary>Cancel</AppButton>
+                        <AppButton OnClick="SaveEntry" Disabled="@(!IsValid())" Loading="isSaving">Save Entry</AppButton>
+                    </div>
+                </div>
+            </section>
+
+            <!-- RIGHT: Items -->
+            <section class="min-w-0 xl:col-span-2" aria-label="Purchase items">
+                <div class="overflow-hidden rounded-lg border border-line bg-surface">
+                    <!-- Card Header -->
+                    <div style="padding: 0.5rem 0.875rem; border-bottom: 1px solid var(--erp-line); display:flex; align-items:center; gap:0.4rem; background:var(--erp-canvas);">
+                        <AppIcon Name="box" Size="18" />
+                        <span style="font-size: 0.8rem; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; color: var(--erp-muted);">Items</span>
+                        @if (purchaseDto.Items.Any())
+                        {
+                            <span class="ml-auto rounded-full bg-canvas px-2 py-1 text-xs font-medium text-ink">@purchaseDto.Items.Count items</span>
+                        }
+                    </div>
+
+                    <!-- Add Item Row -->
+                    <div style="padding:0.625rem 0.75rem; border-bottom:1px solid var(--erp-line);">
+                        <div style="display:flex; gap:0.5rem; align-items:flex-end; flex-wrap:wrap;">
+
+                            <!-- Product -->
+                            <div style="flex:2; min-width:130px;">
+                                <div class="grid min-w-0 gap-1 text-xs font-medium text-muted">Product
+                                @{
+                                    var selectOptions2 = new List<AppSelectOption>();
+                                    selectOptions2.Add(AppSelectOption.From(Guid.Empty, "-- Select Product --", disabled: true));
+                                    foreach (var prod in products)
+                                    {
+                                        selectOptions2.Add(AppSelectOption.From(prod.Id, prod.Name));
+                                    }
+                                }
+                                <AppSelect @bind-Value:get="_selectedProductId" @bind-Value:set="OnProductSelected" aria-label="Product" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" Options="@selectOptions2" />
+</div>
+                            </div>
+
+                            <!-- Size -->
+                            <div style="flex:2; min-width:120px;">
+                                <div class="grid min-w-0 gap-1 text-xs font-medium text-muted">Size / Variant
+                                @{
+                                    var selectOptions3 = new List<AppSelectOption>();
+                                    selectOptions3.Add(AppSelectOption.From(Guid.Empty, "-- Select Size --", disabled: true));
+                                    if (selectedProductVariants != null)
+                                    {
+                                        foreach (var v in selectedProductVariants)
+                                        {
+                                            selectOptions3.Add(AppSelectOption.From(v.Id, (v.Size == v.Thickness ? v.Size : $"{v.Size} ({v.Thickness})")));
+                                        }
+                                    }
+                                }
+                                <AppSelect @bind-Value="newItem.ProductVariantId" aria-label="Size / Variant" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" Disabled="@(selectedProductVariants == null || !selectedProductVariants.Any())" Options="@selectOptions3" />
+</div>
+                            </div>
+
+                            <!-- Pcs -->
+                            @if (newItem.RateOn == RateOn.Pcs)
+                            {
+                                <div style="flex:1; min-width:70px;">
+                                    <label class="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted">Qty (Pcs)<input type="number" @bind="newItem.QuantityPcs" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Qty (Pcs)" min="0" step="1" /></label>
+                                </div>
+                            }
+
+                            <!-- Kg — hidden when Pcs mode -->
+                            @if (newItem.RateOn == RateOn.Kg)
+                            {
+                                <div style="flex:1; min-width:70px;">
+                                    <label class="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted">Weight (Kg)<input type="number" @bind="newItem.WeightKg" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Weight (Kg)" min="0" step="any" /></label>
+                                </div>
+                            }
+
+                            <!-- Rate + static unit display -->
+                            <div style="flex:1.5; min-width:110px;">
+                                <div style="font-size:0.7rem; color:var(--erp-muted); margin-bottom:2px; font-weight:500;">Rate</div>
+                                <div style="display:flex; align-items:center; gap:0; border:1px solid var(--erp-line); border-radius:8px; overflow:hidden; height:36px;">
+                                    <input type="number" min="0" step="0.01"
+                                           aria-label="Rate" value="@newItem.Rate"
+                                           @onchange="@OnRateChanged"
+                                           style="flex:1; border:none; outline:none; padding:0 0.5rem; font-size:0.85rem; height:100%; background:transparent; color:var(--erp-ink); min-width:50px;" />
+                                    <div style="padding:0 0.75rem; display:flex; align-items:center; height:100%; border-left:1px solid var(--erp-line); font-size:0.75rem; font-weight:700; color:var(--erp-muted); background:var(--erp-canvas); white-space:nowrap;">
+                                        /@newItem.RateOn.ToString()
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <!-- Amount (Editable) -->
+                            <div style="flex:1.5; min-width:110px;">
+                                <div style="font-size:0.7rem; color:var(--erp-muted); margin-bottom:2px; font-weight:500;">Amount ₹</div>
+                                <input type="number" min="0" step="0.01"
+                                       aria-label="Amount" value="@newItem.TotalPrice"
+                                       @onchange="@OnAmountChanged"
+                                       style="width:100%; border:1px solid var(--erp-line); border-radius:8px; outline:none; padding:0 0.5rem; font-size:0.85rem; height:36px; background:transparent; color:var(--erp-ink);" />
+                            </div>
+
+                            <!-- Add Button -->
+                            <div style="flex-shrink:0;">
+                                <AppButton OnClick="AddItem" Disabled="@(!CanAddItem())" aria-label="Add purchase line">
+                                    <AppIcon Name="plus" Size="18" />
+                                </AppButton>
+                            </div>
+
+                        </div>
+                    </div>
+
+                    <!-- Excel-style compact items table -->
+                    @if (!purchaseDto.Items.Any())
+                    {
+                        <div style="padding:2rem; text-align:center; color:var(--erp-muted);">
+                            <AppIcon Name="book" Size="18" Class="mx-auto mb-2 opacity-50" />
+                            <span style="font-size:0.8rem;">No items added yet</span>
+                        </div>
+                    }
+                    else
+                    {
+                        <div role="region" aria-label="Purchase lines" tabindex="0" class="overflow-x-auto">
+                        <table class="erp-table w-full min-w-[35rem] border-collapse text-sm tabular-nums">
+                            <thead>
+                                <tr style="background:var(--erp-canvas);">
+                                    <th style="padding:0.4rem 0.75rem; text-align:left; font-size:0.7rem; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--erp-muted); border-bottom:2px solid var(--erp-line);">#</th>
+                                    <th style="padding:0.4rem 0.75rem; text-align:left; font-size:0.7rem; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--erp-muted); border-bottom:2px solid var(--erp-line);">Variant</th>
+                                    <th style="padding:0.4rem 0.5rem; text-align:right; font-size:0.7rem; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--erp-muted); border-bottom:2px solid var(--erp-line);">Pcs</th>
+                                    <th style="padding:0.4rem 0.5rem; text-align:right; font-size:0.7rem; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--erp-muted); border-bottom:2px solid var(--erp-line);">Kg</th>
+                                    <th style="padding:0.4rem 0.5rem; text-align:right; font-size:0.7rem; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--erp-muted); border-bottom:2px solid var(--erp-line);">Rate</th>
+                                    <th style="padding:0.4rem 0.5rem; text-align:right; font-size:0.7rem; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--erp-muted); border-bottom:2px solid var(--erp-line);">Amount</th>
+                                    <th style="padding:0.4rem 0.5rem; border-bottom:2px solid var(--erp-line); width:36px;"></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @{ int rowNum = 1; }
+                                @foreach (var item in purchaseDto.Items)
+                                {
+                                    var vName = GetVariantName(item.ProductVariantId);
+                                    var isEven = rowNum % 2 == 0;
+                                    <tr style="@(isEven ? "background:var(--erp-canvas);" : "") border-bottom:1px solid var(--erp-line);">
+                                        <td style="padding:0.3rem 0.75rem; color:var(--erp-muted); font-size:0.75rem;">@rowNum</td>
+                                        <td style="padding:0.3rem 0.75rem; font-weight:500; color:var(--erp-ink);">@vName</td>
+                                        <td style="padding:0.3rem 0.5rem; text-align:right; color:var(--erp-muted);">
+                                            @if (item.RateOn == RateOn.Pcs)
+                                            {
+                                                <input type="number" min="0" step="1" @bind="item.QuantityPcs" style="width:60px; text-align:right; border:1px solid var(--erp-line); border-radius:4px; padding:2px 4px; font-size:0.75rem; background:transparent; color:var(--erp-ink);" />
+                                            }
+                                            else
+                                            {
+                                                <span style="opacity:0.55;">-</span>
+                                            }
+                                        </td>
+                                        <td style="padding:0.3rem 0.5rem; text-align:right; color:var(--erp-muted);">
+                                            @if (item.RateOn == RateOn.Kg)
+                                            {
+                                                <input type="number" min="0" step="0.01" @bind="item.WeightKg" style="width:60px; text-align:right; border:1px solid var(--erp-line); border-radius:4px; padding:2px 4px; font-size:0.75rem; background:transparent; color:var(--erp-ink);" />
+                                            }
+                                            else
+                                            {
+                                                <span style="opacity:0.55;">-</span>
+                                            }
+                                        </td>
+                                        <td style="padding:0.3rem 0.5rem; text-align:right; color:var(--erp-muted);">
+                                            <div style="display:flex; justify-content:flex-end; align-items:center; gap:2px;">
+                                                <span style="font-size:0.7rem;">₹</span>
+                                                <input type="number" min="0" step="0.01" value="@item.Rate" @onchange="@(e => OnGridRateChanged(item, e))" style="width:70px; text-align:right; border:1px solid var(--erp-line); border-radius:4px; padding:2px 4px; font-size:0.75rem; background:transparent; color:var(--erp-ink);" />
+                                                <span style="font-size:0.65rem; background:rgba(99,102,241,0.12); color:#6366f1; border-radius:3px; padding:1px 4px;">/@item.RateOn</span>
+                                            </div>
+                                        </td>
+                                        <td style="padding:0.3rem 0.5rem; text-align:right; font-weight:700; color:var(--erp-ink);">
+                                            <div style="display:flex; justify-content:flex-end; align-items:center; gap:2px;">
+                                                <span style="font-size:0.7rem;">₹</span>
+                                                <input type="number" min="0" step="0.01" value="@(item.TotalPrice > 0 ? item.TotalPrice : CalcItemTotal(item))" @onchange="@(e => OnGridAmountChanged(item, e))" style="width:80px; text-align:right; border:1px solid var(--erp-line); border-radius:4px; padding:2px 4px; font-size:0.75rem; font-weight:700; background:transparent; color:var(--erp-ink);" />
+                                            </div>
+                                        </td>
+                                        <td style="padding:0.2rem 0.4rem; text-align:center;">
+                                            <button type="button" class="inline-grid size-8 place-items-center rounded-md text-danger-text hover:bg-canvas focus-visible:outline-2 focus-visible:outline-danger" aria-label="Remove line item" @onclick="@(() => RemoveItem(item))"><AppIcon Name="close" Size="16" /></button>
+                                        </td>
+                                    </tr>
+                                    rowNum++;
+                                }
+                            </tbody>
+                            <tfoot>
+                                <tr style="background:linear-gradient(135deg,rgba(99,102,241,0.06),rgba(139,92,246,0.06)); border-top:2px solid rgba(99,102,241,0.2);">
+                                    <td colspan="5" style="padding:0.4rem 0.75rem; font-weight:700; font-size:0.8rem; color:var(--erp-muted);">Total (@purchaseDto.Items.Count items)</td>
+                                    <td style="padding:0.4rem 0.5rem; text-align:right; font-weight:800; color:#6366f1; font-size:0.9rem;">₹@ItemsTotal.ToString("N2")</td>
+                                    <td></td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                        </div>
+                    }
+                </div>
+            </section>
+        </div>
+    }
+</div>
+
+@code {
+    private CreatePurchaseEntryDto purchaseDto = new() { InvoiceDate = DateTime.Today };
+    private CreatePurchaseEntryItemDto newItem = new();
+
+    private bool isLoadingData = true;
+    private bool isSaving;
+    private Guid _selectedProductId;
+    private List<SupplierListDto> suppliers = new();
+    private List<ProductListDto> products = new();
+    private List<ProductVariantDto>? selectedProductVariants;
+    private Dictionary<Guid, string> variantNames = new();
+
+    private DateTime? invoiceDate
+    {
+        get => purchaseDto.InvoiceDate;
+        set => purchaseDto.InvoiceDate = value ?? DateTime.Today;
+    }
+
+    private decimal CalcItemTotal(CreatePurchaseEntryItemDto item) =>
+        item.TotalPrice > 0 ? item.TotalPrice : (item.RateOn == RateOn.Pcs ? item.QuantityPcs * item.Rate : item.WeightKg * item.Rate);
+
+    private decimal ItemsTotal => purchaseDto.Items.Sum(CalcItemTotal);
+    private decimal TotalAmount => ItemsTotal + purchaseDto.FreightCharge + purchaseDto.LoadingCharge + purchaseDto.CgstAmount + purchaseDto.SgstAmount + purchaseDto.RoundingAmount;
+
+    private void RecalculateAmount()
+    {
+        newItem.TotalPrice = newItem.RateOn == RateOn.Pcs ? newItem.QuantityPcs * newItem.Rate : newItem.WeightKg * newItem.Rate;
+    }
+
+    private void OnRateChanged(ChangeEventArgs e)
+    {
+        newItem.Rate = decimal.TryParse(e.Value?.ToString(), out var r) ? r : 0;
+        RecalculateAmount();
+    }
+
+    private void OnAmountChanged(ChangeEventArgs e)
+    {
+        newItem.TotalPrice = decimal.TryParse(e.Value?.ToString(), out var a) ? a : 0;
+        // Optionally reverse-calculate rate if weight > 0
+        var divBy = newItem.RateOn == RateOn.Pcs ? newItem.QuantityPcs : newItem.WeightKg;
+        if (divBy > 0 && newItem.TotalPrice > 0)
+        {
+            newItem.Rate = Math.Round(newItem.TotalPrice / divBy, 2);
+        }
+    }
+
+    private void OnGridRateChanged(CreatePurchaseEntryItemDto item, ChangeEventArgs e)
+    {
+        item.Rate = decimal.TryParse(e.Value?.ToString(), out var r) ? r : 0;
+        item.TotalPrice = item.RateOn == RateOn.Pcs ? item.QuantityPcs * item.Rate : item.WeightKg * item.Rate;
+    }
+
+    private void OnGridAmountChanged(CreatePurchaseEntryItemDto item, ChangeEventArgs e)
+    {
+        item.TotalPrice = decimal.TryParse(e.Value?.ToString(), out var a) ? a : 0;
+        var divBy = item.RateOn == RateOn.Pcs ? item.QuantityPcs : item.WeightKg;
+        if (divBy > 0 && item.TotalPrice > 0)
+        {
+            item.Rate = Math.Round(item.TotalPrice / divBy, 2);
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadMasterDataAsync();
+        isLoadingData = false;
+    }
+
+    private async Task LoadMasterDataAsync()
+    {
+        try
+        {
+            suppliers = await SupplierService.GetSuppliersAsync();
+            products = await ProductService.GetProductsAsync();
+        }
+        catch (Exception _) { NotificationService.Error("Error loading master data."); }
+    }
+
+    private async Task OnProductSelected(Guid productId)
+    {
+        _selectedProductId = productId;
+        selectedProductVariants = null;
+        newItem.ProductVariantId = Guid.Empty;
+        if (productId != Guid.Empty)
+        {
+            var productDetails = await ProductService.GetProductByIdAsync(productId);
+            if (productDetails != null && _selectedProductId == productId)
+            {
+                selectedProductVariants = productDetails.Variants;
+                newItem.RateOn = productDetails.SellingUnit;
+            }
+        }
+    }
+
+    private bool CanAddItem() =>
+        newItem.ProductVariantId != Guid.Empty &&
+        newItem.Rate > 0 &&
+        (newItem.RateOn == RateOn.Pcs ? newItem.QuantityPcs > 0 : newItem.WeightKg > 0);
+
+    private void AddItem()
+    {
+        if (!CanAddItem()) return;
+
+        purchaseDto.Items.Add(new CreatePurchaseEntryItemDto
+        {
+            ProductVariantId = newItem.ProductVariantId,
+            QuantityPcs = newItem.QuantityPcs,
+            WeightKg = newItem.WeightKg,
+            Rate = newItem.Rate,
+            RateOn = newItem.RateOn,
+            TotalPrice = newItem.TotalPrice
+        });
+
+        if (selectedProductVariants != null)
+        {
+            var variant = selectedProductVariants.FirstOrDefault(v => v.Id == newItem.ProductVariantId);
+            if (variant != null)
+            {
+                var product = products.FirstOrDefault(p => p.Id == variant.ProductId);
+                variantNames[variant.Id] = $"{product?.Name} — {variant.Size}";
+            }
+        }
+
+        var rateOn = newItem.RateOn;
+        newItem = new CreatePurchaseEntryItemDto { RateOn = rateOn }; // preserve RateOn selection
+    }
+
+    private void RemoveItem(CreatePurchaseEntryItemDto item) => purchaseDto.Items.Remove(item);
+
+    private string GetVariantName(Guid variantId) =>
+        variantNames.TryGetValue(variantId, out var name) ? name : "Unknown";
+
+    private bool IsValid() =>
+        purchaseDto.SupplierId != Guid.Empty &&
+        !string.IsNullOrWhiteSpace(purchaseDto.InvoiceNumber) &&
+        purchaseDto.Items.Any();
+
+    private async Task SaveEntry()
+    {
+        if (isSaving || !IsValid()) return;
+        isSaving = true;
+        try
+        {
+            await PurchaseService.CreatePurchaseEntryAsync(purchaseDto);
+            NotificationService.Success("Purchase Entry created successfully!");
+            NavigationManager.NavigateTo("/purchases");
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Error($"Failed to save: {ex.Message}");
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private void GoBack() => NavigationManager.NavigateTo("/purchases");
+}

@@ -1,0 +1,15 @@
+@page "/account/logout"
+@attribute [AllowAnonymous]
+@layout VikashERP.Web.Wasm.Components.Layout.AuthLayout
+@inject VikashERP.Web.Wasm.Auth.BrowserAuthenticationStateProvider Session
+@inject NavigationManager Navigation
+
+<p role="status" class="text-sm text-slate-600 dark:text-slate-300">Signing out…</p>
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.SignOutAsync();
+        Navigation.NavigateTo("/login", replace: true);
+    }
+}

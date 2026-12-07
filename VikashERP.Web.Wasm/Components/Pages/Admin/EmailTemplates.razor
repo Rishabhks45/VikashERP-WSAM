@@ -1,0 +1,1013 @@
+@page "/admin/email-templates"
+@page "/notification-templates"
+@using VikashERP.Web.Wasm.Services.Interfaces
+@inject IHttpClientFactory HttpClientFactory
+@inject INotificationService NotificationService
+@inject IConfiguration Configuration
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+@using VikashERP.SharedKernel.Enums
+@using System.Text.RegularExpressions
+
+<PageTitle>Email Templates</PageTitle>
+
+<div class="email-templates-page grid gap-2">
+    <div class="et-hero erp-page-heading">
+        <div class="et-hero-copy">
+            <h1 class="et-title">Email / SMS Templates</h1>
+            <p class="dashboard-subtitle et-subtitle">
+                Manage email templates for password reset, welcome messages, and other notifications.
+            </p>
+        </div>
+
+        <AppButton OnClick="ShowCreatePanel" Disabled="@(_loading || _saving || _deleting)" class="et-add-btn">
+            Add Template
+        </AppButton>
+    </div>
+
+    @if (_loading)
+    {
+        <AppSummarySkeleton Cards="3" GridClass="grid-cols-1 gap-3 sm:grid-cols-3" />
+    }
+    else if (_loadError is null)
+    {
+        <div class="et-stats">
+            <div class="et-stat-card">
+                <div class="et-stat-icon et-stat-icon-total">
+                    <AppIcon Name="layers" />
+                </div>
+                <div class="et-stat-body">
+                    <span class="et-stat-label">Total templates</span>
+                    <strong class="et-stat-value">@TotalTemplateCount</strong>
+                </div>
+            </div>
+            <div class="et-stat-card">
+                <div class="et-stat-icon et-stat-icon-active">
+                    <AppIcon Name="check-circle" />
+                </div>
+                <div class="et-stat-body">
+                    <span class="et-stat-label">Active</span>
+                    <strong class="et-stat-value">@ActiveTemplateCount</strong>
+                </div>
+            </div>
+            <div class="et-stat-card">
+                <div class="et-stat-icon et-stat-icon-email">
+                    <AppIcon Name="mail" />
+                </div>
+                <div class="et-stat-body">
+                    <span class="et-stat-label">SMS channel</span>
+                    <strong class="et-stat-value">@SmsTemplateCount</strong>
+                </div>
+            </div>
+        </div>
+    }
+
+    <div class="et-panel">
+        @if (_loadError is not null)
+        {
+            <p role="alert" class="et-alert rounded-md border border-rose-500 p-3">@_loadError</p>
+        }
+        else if (_loading)
+        {
+            <AppTableSkeleton Inset Label="Loading email templates" Columns="6" FilterControls="2" />
+        }
+        else
+        {
+            <div class="et-toolbar">
+                <div class="et-toolbar-search erp-search-field">
+                    <AppIcon Name="search" Class="et-toolbar-search-icon" />
+                    <input type="text"
+                           class="et-toolbar-search-input"
+                           placeholder="Search by name, subject, or key..."
+                           @bind="_searchString"
+                           @bind:event="oninput" />
+                </div>
+
+                <div class="grid gap-1 text-sm"><label for="email-filter">Template key</label><AppSelect TValue="string" id="email-filter" @bind-Value="_filterTemplateKey" Options="@FilterOptions" /></div>
+
+                <div class="et-toolbar-meta">
+                    <span class="et-result-count">@FilteredTemplateCount shown</span>
+                </div>
+            </div>
+
+            <div class="et-table-wrap">
+                <div class="overflow-x-auto"><table class="erp-table et-table w-full min-w-[43rem]">
+                    <thead><tr>
+                        <th scope="col" class="et-th">Template</th>
+                        <th scope="col" class="et-th"><button type="button" class="text-inherit hover:underline" @onclick="() => SortEmailTemplates(0)">Subject @TemplateSortMark(0)</button></th>
+                        <th scope="col" class="et-th et-th-center"><button type="button" class="text-inherit hover:underline" @onclick="() => SortEmailTemplates(1)">Channel @TemplateSortMark(1)</button></th>
+                        <th scope="col" class="et-th et-th-center"><button type="button" class="text-inherit hover:underline" @onclick="() => SortEmailTemplates(2)">Status @TemplateSortMark(2)</button></th>
+                        <th scope="col" class="et-th"><button type="button" class="text-inherit hover:underline" @onclick="() => SortEmailTemplates(3)">Last updated @TemplateSortMark(3)</button></th>
+                        <th scope="col" class="et-th et-th-actions">Actions</th>
+                    </tr></thead><tbody>
+
+                    @foreach (var context in SortedTemplates)
+                    {
+                        <tr>
+                        <td class="et-td-template">
+                            <div class="et-template-cell">
+                                <div class="et-template-icon @GetTemplateIconClass(context.TemplateKey)">
+                                    <AppIcon Name="@GetTemplateIcon(context.TemplateKey)" />
+                                </div>
+                                <div class="et-template-copy">
+                                    <div class="et-template-name">@GetKeyDisplayName(context.TemplateKey)</div>
+                                    <div class="et-template-key">@context.TemplateKey</div>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="et-td-subject">
+                            <span class="et-subject-text" title="@context.Subject">@context.Subject</span>
+                        </td>
+                        <td class="et-td-center">
+                            <span class="et-channel-badge @GetChannelBadgeClass(context.NotificationType)">
+                                <AppIcon Name="@GetChannelIcon(context.NotificationType)" Class="et-channel-badge-icon" />
+                                @GetChannelText(context.NotificationType)
+                            </span>
+                        </td>
+                        <td class="et-td-center">
+                            <span class="et-status @((context.IsActive ? "et-status-active" : "et-status-inactive"))">
+                                <span class="et-status-dot"></span>
+                                @(context.IsActive ? "Active" : "Inactive")
+                            </span>
+                        </td>
+                        <td class="et-td-updated">
+                            @if (context.UpdatedAt is { } updatedAt)
+                            {
+                                var localUpdatedAt = updatedAt.ToKolkataTime();
+                                <span class="et-updated-date">@localUpdatedAt.ToString("dd MMM yyyy")</span>
+                                <span class="et-updated-time">@localUpdatedAt.ToString("HH:mm")</span>
+                            }
+                            else
+                            {
+                                <span class="et-updated-date">Not updated</span>
+                            }
+                        </td>
+                        <td class="et-td-actions">
+                            <div class="et-action-group">
+
+                                    <button type="button"
+                                            class="et-action-btn et-action-preview"
+                                            disabled="@(_previewLoading || _saving || _deleting)"
+                                            @onclick="@(() => PreviewTemplateFromListAsync(context))">
+                                        <AppIcon Name="search" />
+                                    </button>
+
+
+                                    <button type="button"
+                                            class="et-action-btn et-action-edit"
+                                            disabled="@(_saving || _deleting)"
+                                            @onclick="@(() => EditTemplateAsync(context))">
+                                        <AppIcon Name="edit" />
+                                    </button>
+
+
+                                    <button type="button"
+                                            class="et-action-btn et-action-delete"
+                                            disabled="@(_saving || _deleting)"
+                                            @onclick="@(() => DeleteTemplateAsync(context))">
+                                        <AppIcon Name="trash" />
+                                    </button>
+
+                            </div>
+                        </td>
+                    </tr>
+                    }
+
+                    @if (FilteredTemplateCount == 0)
+                    {
+                        <tr><td colspan="6">
+                        <div class="et-empty">
+                            <div class="et-empty-icon">
+                                <AppIcon Name="mail" />
+                            </div>
+                            <p class="et-empty-title">No templates found</p>
+                            <p class="et-empty-text">
+                                @(string.IsNullOrWhiteSpace(_searchString) && string.IsNullOrWhiteSpace(_filterTemplateKey)
+                                    ? "Get started by adding your first notification template."
+                                    : "Try adjusting your search or filter.")
+                            </p>
+                            @if (string.IsNullOrWhiteSpace(_searchString) && string.IsNullOrWhiteSpace(_filterTemplateKey))
+                            {
+                                <AppButton OnClick="ShowCreatePanel" class="et-empty-btn">
+                                    Add Template
+                                </AppButton>
+                            }
+                        </div>
+                    </td></tr>
+                    }
+                    </tbody>
+                </table></div>
+            </div>
+        }
+    </div>
+</div>
+
+@if (_panelVisible)
+{
+    <div class="email-slide-overlay @(_panelClosing ? "fade-out" : "fade-in")" @onclick="HidePanel">
+        <div class="email-slide-panel @(_panelClosing ? "slide-out-right" : "slide-in-right")" @onclick:stopPropagation="true">
+            <div class="email-slide-panel-inner">
+                <div class="et-drawer-header">
+                    <div class="et-drawer-header-main">
+                        <div class="et-drawer-header-icon">
+                            <AppIcon Name="@(_isCreate ? "plus" : "edit")" />
+                        </div>
+                        <div class="et-drawer-header-copy">
+                            <h2 class="et-drawer-header-title">@(_isCreate ? "Add Template" : "Update Template")</h2>
+                            <p class="et-drawer-header-sub">
+                                @(_isCreate ? "Configure subject, body, and tokens for a new email." : "Save changes to subject, body, or tokens.")
+                            </p>
+                        </div>
+                    </div>
+                    <button type="button" class="et-drawer-close" aria-label="Close panel" @onclick="HidePanel">
+                        <AppIcon Name="close" />
+                    </button>
+                </div>
+
+                <div class="email-slide-panel-main">
+                    <EditForm Model="_upsertModel" OnValidSubmit="SaveTemplateAsync" Class="email-slide-panel-form" novalidate>
+                        <FluentValidationValidator />
+                        <div class="email-slide-panel-body" tabindex="-1">
+                        <div class=" grid gap-2">
+                            <div class="grid gap-1 text-sm"><label for="email-channel">Notification type</label><AppSelect TValue="NotificationType" id="email-channel" Value="@_upsertModel.NotificationType" ValueChanged="OnNotificationTypeChanged" ValueExpression="@(() => _upsertModel.NotificationType)" Options="@ChannelOptions" Disabled="@(!_isCreate)" /></div>
+
+                            @if (_isCreate)
+                            {
+                                <div class="grid gap-1 text-sm"><label for="email-key">Template key *</label><AppSelect TValue="string" id="email-key" Value="@GetSelectedTemplateKey()" ValueChanged="OnTemplateKeySelected" ValueExpression="@(() => _upsertModel.TemplateKey)" Options="@CreateOptions" /><span class="text-xs text-muted">@GetTemplateKeyHelperText()</span><ValidationMessage For="@(() => _upsertModel.TemplateKey)" /></div>
+                            }
+                            else
+                            {
+                                <div class="grid gap-1 text-sm"><label for="email-key">Template key</label><span class="rounded-md border border-line px-3 py-2">@GetKeyDisplayName(_upsertModel.TemplateKey)</span></div>
+                            }
+
+                            <div class="grid gap-1 text-sm"><label class="grid gap-1">Display name *<InputText class="@EmailField" @bind-Value="_upsertModel.DisplayName" /></label><ValidationMessage For="@(() => _upsertModel.DisplayName)" /></div>
+
+                            <div class="grid gap-1 text-sm"><label class="grid gap-1">Description *<InputTextArea class="@EmailField" rows="2" @bind-Value="_upsertModel.Description" /></label><ValidationMessage For="@(() => _upsertModel.Description)" /></div>
+
+                            <div class="grid gap-1 text-sm"><label class="grid gap-1">Subject *<input class="@EmailField" @bind="_upsertModel.Subject" @bind:event="oninput" @bind:after="ScheduleLivePreviewRefresh" /></label><ValidationMessage For="@(() => _upsertModel.Subject)" /></div>
+
+                            <div class="grid gap-1 text-sm"><label class="grid gap-1">Header headline *<input class="@EmailField" @bind="_upsertModel.Headline" @bind:event="oninput" @bind:after="ScheduleLivePreviewRefresh" /></label><ValidationMessage For="@(() => _upsertModel.Headline)" /></div>
+
+                            <div class="grid gap-1 text-sm"><label class="grid gap-1">Preheader<input class="@EmailField" @bind="_upsertModel.Preheader" @bind:event="oninput" @bind:after="ScheduleLivePreviewRefresh" /></label><ValidationMessage For="@(() => _upsertModel.Preheader)" /></div>
+
+                            <div class="grid gap-1 text-sm"><label class="grid gap-1">Token<InputText class="@EmailField" @bind-Value="_upsertModel.AvailableTokensText" @bind-Value:after="ScheduleLivePreviewRefresh" /></label><span class="text-xs text-muted">Comma-separated placeholders used in this template</span><ValidationMessage For="@(() => _upsertModel.AvailableTokensText)" /></div>
+
+                            <div class="grid gap-1 text-sm"><label class="grid gap-1">Body HTML *<textarea class="@EmailField" rows="10" @bind="_upsertModel.BodyHtml" @bind:event="oninput" @bind:after="ScheduleLivePreviewRefresh"></textarea></label><ValidationMessage For="@(() => _upsertModel.BodyHtml)" /></div>
+
+                            <div class=" flex flex-wrap items-center gap-2">
+                                <p class="@BodyCharacterCountClass">@BodyPlainTextLength / 5000 characters</p>
+                            </div>
+
+                            <div class="grid gap-2 sm:grid-cols-2">
+                                <div>
+                                    <div class="grid gap-1 text-sm"><label class="grid gap-1">Button label<input class="@EmailField" @bind="_upsertModel.ButtonLabel" @bind:event="oninput" @bind:after="ScheduleLivePreviewRefresh" /></label><ValidationMessage For="@(() => _upsertModel.ButtonLabel)" /></div>
+                                </div>
+                                <div>
+                                    <div class="grid gap-1 text-sm"><label class="grid gap-1">Button link token<input class="@EmailField" @bind="_upsertModel.ButtonLinkToken" @bind:event="oninput" @bind:after="ScheduleLivePreviewRefresh" /></label><ValidationMessage For="@(() => _upsertModel.ButtonLinkToken)" /></div>
+                                </div>
+                            </div>
+
+                            <label class="flex items-center gap-2 text-sm"><InputCheckbox @bind-Value="_upsertModel.IsActive" class="size-4 accent-primary" /> Active</label>
+
+                            @if (!_isCreate && _upsertModel.AvailableTokens.Count > 0)
+                            {
+                                <p class="email-token-hint">Available tokens</p>
+                                <div class=" flex flex-wrap items-center gap-2">
+                                    @foreach (var token in _upsertModel.AvailableTokens)
+                                    {
+                                        <span class="rounded-md border border-line bg-canvas px-2 py-1 text-xs">@token</span>
+                                    }
+                                </div>
+                            }
+
+                        </div>
+                    </div>
+
+                    <div class="email-slide-panel-footer">
+                        <div class=" flex flex-wrap items-center gap-2">
+                            <AppButton OnClick="HidePanel" Disabled="@_saving" Secondary>Cancel</AppButton>
+                            <span class="flex-1"></span>
+                            <AppButton Type="submit" Loading="@_saving" Disabled="@(BodyPlainTextLength > 5000)"><AppIcon Name="save" />
+                                @(_saving ? "Saving..." : (_isCreate ? "Save" : "Update"))
+                            </AppButton>
+                        </div>
+                    </div>
+                </EditForm>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_previewVisible)
+{
+    <div class="email-preview-overlay fade-in" @onclick="ClosePreview">
+        <div class="email-preview-dialog" @onclick:stopPropagation="true">
+            <div class="email-preview-dialog-header">
+                <div class=" grid gap-2">
+                    <div class=" flex flex-wrap items-center gap-2">
+                        <h2 class="text-sm text-muted">Email Preview</h2>
+                        @if (_previewLiveMode)
+                        {
+                            <span class="rounded-md border border-line bg-canvas px-2 py-1 text-xs">Live</span>
+                        }
+                    </div>
+                    <p class="text-sm text-muted">@_previewSubject</p>
+                </div>
+                <div class=" flex flex-wrap items-center gap-2">
+                    @if (_previewLiveMode)
+                    {
+
+                            <AppButton Secondary OnClick="RefreshLivePreviewNowAsync" aria-label="Refresh preview" Disabled="@_previewLoading"><AppIcon Name="exchange" /></AppButton>
+
+                    }
+                    <AppButton Secondary OnClick="ClosePreview" aria-label="Close preview"><AppIcon Name="close" /></AppButton>
+                </div>
+            </div>
+            <div class="email-preview-dialog-body">
+                @if (_previewLoading && !_previewHasContent)
+                {
+                    <div class="email-preview-loading grid gap-2">
+                        <span aria-hidden="true" class="inline-block size-5 animate-spin rounded-full border-2 border-line border-t-primary"></span>
+                        <p class="text-sm text-muted">Loading preview...</p>
+                    </div>
+                }
+                else
+                {
+                    @if (_previewLoading)
+                    {
+                        <div class="email-preview-updating">
+                            <span aria-hidden="true" class="inline-block size-5 animate-spin rounded-full border-2 border-line border-t-primary"></span>
+                            <span>Updating preview...</span>
+                        </div>
+                    }
+                    <iframe class="email-preview-frame email-preview-frame-dialog"
+                            title="Email template preview"
+                            srcdoc="@_previewHtml"
+                            sandbox="allow-same-origin">
+                    </iframe>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+<ConfirmationModal IsVisible="@(_templateToDelete is not null)"
+                   Title="Delete Email Template"
+                   SubMessage="This action cannot be undone."
+                   ConfirmButtonText="Delete"
+                   CancelButtonText="Cancel"
+                   ProcessingText="Deleting..."
+                   IsProcessing="_deleting"
+                   OnConfirm="ConfirmDeleteAsync"
+                   OnCancel="CancelDelete">
+    <MessageContent>
+        Are you sure you want to delete <strong>@_templateToDelete?.DisplayName</strong>?
+    </MessageContent>
+</ConfirmationModal>
+
+@code {
+    private const string EmailField = "min-h-9 w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-sm text-ink";
+    private static readonly AppSelectOption[] FilterOptions =
+        [AppSelectOption.From("", "All templates"), .. Enum.GetValues<EmailTemplateType>().Select(x => AppSelectOption.From(x, x.ToDisplayName()))];
+    private static readonly AppSelectOption[] ChannelOptions = Enum.GetValues<NotificationType>()
+        .Where(x => x != NotificationType.None).Select(x => AppSelectOption.From(x, x.ToString())).ToArray();
+    private AppSelectOption[] CreateOptions =>
+        [AppSelectOption.From("", "Select template key"), .. AvailableTemplateTypesForCreate.Select(x => AppSelectOption.From(x, x.ToDisplayName()))];
+
+    private int _templateSort = -1;
+    private bool _descending;
+    private void SortEmailTemplates(int column)
+    {
+        _descending = _templateSort == column && !_descending;
+        _templateSort = column;
+    }
+    private string TemplateSortMark(int column) => _templateSort == column ? (_descending ? "\u2193" : "\u2191") : "";
+    private IEnumerable<EmailTemplateListItem> SortedTemplates
+    {
+        get
+        {
+            Func<EmailTemplateListItem, IComparable?>? key = _templateSort switch
+            {
+                0 => x => x.Subject,
+                1 => x => x.NotificationType,
+                2 => x => x.IsActive,
+                3 => x => x.UpdatedAt,
+                _ => null
+            };
+            return key is null ? FilteredTemplates : _descending ? FilteredTemplates.OrderByDescending(key) : FilteredTemplates.OrderBy(key);
+        }
+    }
+
+
+    private readonly List<EmailTemplateListItem> _templates = [];
+    private UpsertEmailTemplateFormModel _upsertModel = new();
+    private string _searchString = string.Empty;
+    private string? _filterTemplateKey;
+    private string _previewHtml = "<p style='padding:16px;font-family:sans-serif;color:#64748b;'>Preview will appear here.</p>";
+    private bool _loading = true;
+    private bool _saving;
+    private bool _deleting;
+    private bool _panelVisible;
+    private bool _panelClosing;
+    private bool _isCreate;
+    private string? _loadError;
+    private EmailTemplateListItem? _templateToDelete;
+    private bool _bodyScrollLocked;
+    private bool _previewVisible;
+    private bool _previewLoading;
+    private bool _previewLiveMode;
+    private bool _previewHasContent;
+    private string _previewSubject = string.Empty;
+    private CancellationTokenSource? _previewDebounceCts;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var shouldLock = (_panelVisible && !_panelClosing) || _previewVisible;
+        if (shouldLock == _bodyScrollLocked)
+            return;
+
+        _bodyScrollLocked = shouldLock;
+        await JS.InvokeVoidAsync("eval", shouldLock
+            ? "document.documentElement.classList.add('email-panel-open');document.body.classList.add('email-panel-open')"
+            : "document.documentElement.classList.remove('email-panel-open');document.body.classList.remove('email-panel-open')");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _previewDebounceCts?.Cancel();
+        _previewDebounceCts?.Dispose();
+
+        if (!_bodyScrollLocked)
+            return;
+
+        await JS.InvokeVoidAsync("eval", "document.documentElement.classList.remove('email-panel-open');document.body.classList.remove('email-panel-open')");
+    }
+
+    private int TotalTemplateCount => _templates.Count;
+
+    private int ActiveTemplateCount => _templates.Count(t => t.IsActive);
+
+    private int FilteredTemplateCount => FilteredTemplates.Count();
+
+    private IEnumerable<EmailTemplateListItem> FilteredTemplates
+    {
+        get
+        {
+            IEnumerable<EmailTemplateListItem> query = _templates;
+
+            if (!string.IsNullOrWhiteSpace(_filterTemplateKey))
+                query = query.Where(t => t.TemplateKey.Equals(_filterTemplateKey, StringComparison.OrdinalIgnoreCase));
+
+            if (string.IsNullOrWhiteSpace(_searchString))
+                return query;
+
+            return query.Where(t =>
+                t.DisplayName.Contains(_searchString, StringComparison.OrdinalIgnoreCase) ||
+                t.Subject.Contains(_searchString, StringComparison.OrdinalIgnoreCase) ||
+                t.TemplateKey.Contains(_searchString, StringComparison.OrdinalIgnoreCase) ||
+                GetKeyDisplayName(t.TemplateKey).Contains(_searchString, StringComparison.OrdinalIgnoreCase) ||
+                t.Description.Contains(_searchString, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    private int SmsTemplateCount => _templates.Count(t => t.NotificationType == NotificationType.Sms);
+
+    private IEnumerable<EmailTemplateType> AvailableTemplateTypesForCreate =>
+        Enum.GetValues<EmailTemplateType>()
+            .Where(type => !TemplateKeyExists(type.ToString(), _upsertModel.NotificationType));
+
+    private bool TemplateKeyExists(string key, NotificationType notificationType) =>
+        _templates.Any(t =>
+            t.TemplateKey.Equals(key, StringComparison.OrdinalIgnoreCase) &&
+            t.NotificationType == notificationType);
+
+    private string? GetSelectedTemplateKey() =>
+        string.IsNullOrWhiteSpace(_upsertModel.TemplateKey) ? null : _upsertModel.TemplateKey;
+
+    private string GetTemplateKeyHelperText() =>
+        AvailableTemplateTypesForCreate.Any()
+            ? $"Select a template key for {_upsertModel.NotificationType} notifications"
+            : $"All {_upsertModel.NotificationType} template keys are already configured. Edit an existing template instead.";
+
+    private void OnNotificationTypeChanged(NotificationType notificationType)
+    {
+        _upsertModel.NotificationType = notificationType;
+
+        if (!_isCreate)
+            return;
+
+        _upsertModel.TemplateKey = string.Empty;
+        _upsertModel.DisplayName = string.Empty;
+    }
+
+    private Task OnTemplateKeySelected(string? key)
+    {
+        if (string.IsNullOrWhiteSpace(key))
+            return Task.CompletedTask;
+
+        OnTemplateKeyChanged(key);
+        return Task.CompletedTask;
+    }
+
+    protected override async Task OnInitializedAsync() => await LoadTemplatesAsync();
+
+    private async Task LoadTemplatesAsync()
+    {
+        _loading = true;
+        _loadError = null;
+
+        try
+        {
+            var client = HttpClientFactory.CreateClient("VikashERP.Api");
+            var templates = await client.GetFromJsonAsync<List<EmailTemplateListItem>>("api/email-templates");
+            _templates.Clear();
+
+            if (templates is not null)
+                _templates.AddRange(templates);
+        }
+        catch (Exception ex)
+        {
+            _loadError = $"Could not load templates: {ex.Message}";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void ShowCreatePanel()
+    {
+        _isCreate = true;
+        _upsertModel = new UpsertEmailTemplateFormModel
+        {
+            IsActive = true,
+            NotificationType = NotificationType.Email
+        };
+        _panelClosing = false;
+        _panelVisible = true;
+    }
+
+    private void OnTemplateKeyChanged(string key)
+    {
+        _upsertModel.TemplateKey = key;
+
+        if (Enum.TryParse<EmailTemplateType>(key, ignoreCase: true, out var templateType))
+            _upsertModel.DisplayName = templateType.ToDisplayName();
+    }
+
+    private async Task EditTemplateAsync(EmailTemplateListItem item)
+    {
+        try
+        {
+            var client = HttpClientFactory.CreateClient("VikashERP.Api");
+            var detail = await client.GetFromJsonAsync<EmailTemplateDetailDto>($"api/email-templates/{item.Id}");
+
+            if (detail is null)
+            {
+                NotificationService.Warning("Template not found.");
+                return;
+            }
+
+            _isCreate = false;
+            _upsertModel = EmailTemplateDetailDto.ToFormModel(detail);
+            _panelClosing = false;
+            _panelVisible = true;
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Error($"Could not load template: {ex.Message}");
+        }
+    }
+
+    private async Task HidePanel()
+    {
+        if (_panelClosing)
+            return;
+
+        _panelClosing = true;
+        StateHasChanged();
+        await Task.Delay(300);
+        _panelVisible = false;
+        _panelClosing = false;
+        _upsertModel = new UpsertEmailTemplateFormModel();
+    }
+
+    private async Task SaveTemplateAsync()
+    {
+        if (_saving || BodyPlainTextLength > 5000)
+            return;
+
+        if (_isCreate && (string.IsNullOrWhiteSpace(_upsertModel.TemplateKey) ||
+            TemplateKeyExists(_upsertModel.TemplateKey, _upsertModel.NotificationType)))
+        {
+            NotificationService.Warning("Please select a template key.");
+            return;
+        }
+
+        _saving = true;
+        try
+        {
+            var client = HttpClientFactory.CreateClient("VikashERP.Api");
+
+            if (_isCreate)
+            {
+                var response = await client.PostAsJsonAsync("api/email-templates", new CreateEmailTemplateRequest
+                {
+                    TemplateKey = _upsertModel.TemplateKey.Trim(),
+                    NotificationType = _upsertModel.NotificationType,
+                    DisplayName = _upsertModel.DisplayName.Trim(),
+                    Description = _upsertModel.Description.Trim(),
+                    Subject = _upsertModel.Subject.Trim(),
+                    Headline = _upsertModel.Headline.Trim(),
+                    BodyHtml = _upsertModel.BodyHtml,
+                    Preheader = _upsertModel.Preheader,
+                    ButtonLabel = _upsertModel.ButtonLabel,
+                    ButtonLinkToken = _upsertModel.ButtonLinkToken,
+                    AvailableTokens = _upsertModel.AvailableTokensText,
+                    IsActive = _upsertModel.IsActive
+                });
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    var error = await response.Content.ReadAsStringAsync();
+                    NotificationService.Error(string.IsNullOrWhiteSpace(error) ? "Failed to create template." : error);
+                    return;
+                }
+
+                NotificationService.Success("Email template created successfully.");
+            }
+            else
+            {
+                var response = await client.PutAsJsonAsync($"api/email-templates/{_upsertModel.Id}", new UpdateEmailTemplateRequest
+                {
+                    Id = _upsertModel.Id,
+                    DisplayName = _upsertModel.DisplayName.Trim(),
+                    Description = _upsertModel.Description.Trim(),
+                    Subject = _upsertModel.Subject.Trim(),
+                    Headline = _upsertModel.Headline.Trim(),
+                    BodyHtml = _upsertModel.BodyHtml,
+                    Preheader = _upsertModel.Preheader,
+                    ButtonLabel = _upsertModel.ButtonLabel,
+                    ButtonLinkToken = _upsertModel.ButtonLinkToken,
+                    IsActive = _upsertModel.IsActive
+                });
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    NotificationService.Error("Failed to update template.");
+                    return;
+                }
+
+                NotificationService.Success("Email template updated successfully.");
+            }
+
+            await HidePanel();
+            await LoadTemplatesAsync();
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Error($"Save failed: {ex.Message}");
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private void DeleteTemplateAsync(EmailTemplateListItem item) => _templateToDelete = item;
+
+    private void CancelDelete() => _templateToDelete = null;
+
+    private async Task ConfirmDeleteAsync()
+    {
+        if (_templateToDelete is null || _deleting)
+            return;
+
+        var item = _templateToDelete;
+        _deleting = true;
+        try
+        {
+            var client = HttpClientFactory.CreateClient("VikashERP.Api");
+            var response = await client.DeleteAsync($"api/email-templates/{item.Id}");
+
+            if (!response.IsSuccessStatusCode)
+            {
+                NotificationService.Error("Failed to delete template.");
+                return;
+            }
+
+            NotificationService.Success("Email template deleted successfully.");
+            _templateToDelete = null;
+            await LoadTemplatesAsync();
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Error($"Delete failed: {ex.Message}");
+        }
+        finally
+        {
+            _deleting = false;
+        }
+    }
+
+    private async Task PreviewFromFormAsync()
+    {
+        _previewLiveMode = true;
+        _previewHasContent = false;
+        _previewHtml = string.Empty;
+        await RefreshLivePreviewNowAsync();
+    }
+
+    private async Task PreviewTemplateFromListAsync(EmailTemplateListItem item)
+    {
+        _previewLiveMode = false;
+        _previewHasContent = false;
+        _previewHtml = string.Empty;
+        _previewLoading = true;
+        _previewVisible = true;
+        _previewSubject = item.Subject;
+        StateHasChanged();
+
+        try
+        {
+            var client = HttpClientFactory.CreateClient("VikashERP.Api");
+            var detail = await client.GetFromJsonAsync<EmailTemplateDetailDto>($"api/email-templates/{item.Id}");
+
+            if (detail is null)
+            {
+                NotificationService.Warning("Template not found.");
+                ClosePreview();
+                return;
+            }
+
+            await LoadPreviewContentAsync(
+                detail.Subject,
+                detail.Headline,
+                detail.BodyHtml,
+                detail.Preheader,
+                detail.ButtonLabel,
+                detail.ButtonLinkToken,
+                detail.AvailableTokens);
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Error($"Could not load preview: {ex.Message}");
+            ClosePreview();
+        }
+    }
+
+    private void ScheduleLivePreviewRefresh()
+    {
+        if (!_previewVisible || !_previewLiveMode)
+            return;
+
+        _previewDebounceCts?.Cancel();
+        _previewDebounceCts?.Dispose();
+        _previewDebounceCts = new CancellationTokenSource();
+        var token = _previewDebounceCts.Token;
+        _ = DebouncedLivePreviewRefreshAsync(token);
+    }
+
+    private async Task DebouncedLivePreviewRefreshAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Task.Delay(450, cancellationToken);
+            await RefreshLivePreviewNowAsync(cancellationToken);
+        }
+        catch (TaskCanceledException)
+        {
+            // Debounced — a newer edit superseded this refresh.
+        }
+        catch (OperationCanceledException)
+        {
+            // Request cancelled by a newer edit.
+        }
+    }
+
+    private Task RefreshLivePreviewNowAsync() => RefreshLivePreviewNowAsync(CancellationToken.None);
+
+    private async Task RefreshLivePreviewNowAsync(CancellationToken cancellationToken)
+    {
+        if (!_previewVisible)
+        {
+            _previewVisible = true;
+            _previewLiveMode = true;
+        }
+
+        await LoadPreviewContentAsync(
+            _upsertModel.Subject,
+            _upsertModel.Headline,
+            _upsertModel.BodyHtml,
+            _upsertModel.Preheader,
+            _upsertModel.ButtonLabel,
+            _upsertModel.ButtonLinkToken,
+            _upsertModel.TokenList,
+            cancellationToken);
+    }
+
+    private async Task LoadPreviewContentAsync(
+        string subject,
+        string headline,
+        string bodyHtml,
+        string? preheader,
+        string? buttonLabel,
+        string? buttonLinkToken,
+        IEnumerable<string> tokens,
+        CancellationToken cancellationToken = default)
+    {
+        _previewLoading = true;
+        _previewVisible = true;
+        _previewSubject = string.IsNullOrWhiteSpace(subject) ? "Email template preview" : subject;
+        StateHasChanged();
+
+        try
+        {
+            var tokenMap = new Dictionary<string, string>();
+            foreach (var token in tokens)
+                tokenMap[token] = GetDefaultTokenValue(token);
+
+            var client = HttpClientFactory.CreateClient("VikashERP.Api");
+            var response = await client.PostAsJsonAsync("api/email-templates/preview", new PreviewEmailTemplateRequest
+            {
+                Subject = subject,
+                Headline = headline,
+                BodyHtml = bodyHtml,
+                Preheader = preheader,
+                ButtonLabel = buttonLabel,
+                ButtonLinkToken = buttonLinkToken,
+                Tokens = tokenMap
+            }, cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                NotificationService.Error("Could not generate preview.");
+                if (!_previewLiveMode)
+                    ClosePreview();
+                return;
+            }
+
+            var preview = await response.Content.ReadFromJsonAsync<EmailTemplatePreview>(cancellationToken);
+            _previewHtml = preview?.HtmlBody
+                ?? "<p style='padding:16px;font-family:sans-serif;color:#64748b;'>Preview unavailable.</p>";
+            _previewSubject = preview?.Subject ?? _previewSubject;
+            _previewHasContent = true;
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by a newer preview request.
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Error($"Preview failed: {ex.Message}");
+            if (!_previewLiveMode)
+                ClosePreview();
+        }
+        finally
+        {
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                _previewLoading = false;
+                StateHasChanged();
+            }
+        }
+    }
+
+    private void ClosePreview()
+    {
+        _previewDebounceCts?.Cancel();
+        _previewDebounceCts?.Dispose();
+        _previewDebounceCts = null;
+        _previewVisible = false;
+        _previewLoading = false;
+        _previewLiveMode = false;
+        _previewHasContent = false;
+        _previewSubject = string.Empty;
+        _previewHtml = "<p style='padding:16px;font-family:sans-serif;color:#64748b;'>Preview will appear here.</p>";
+    }
+
+    private int BodyPlainTextLength
+    {
+        get
+        {
+            if (string.IsNullOrEmpty(_upsertModel.BodyHtml))
+                return 0;
+
+            var plainText = Regex.Replace(_upsertModel.BodyHtml, "<.*?>", string.Empty);
+            plainText = System.Net.WebUtility.HtmlDecode(plainText);
+            return plainText.Length;
+        }
+    }
+
+    private string BodyCharacterCountClass => BodyPlainTextLength switch
+    {
+        > 5000 => "email-char-over",
+        > 4500 => "email-char-warn",
+        > 4000 => "email-char-near",
+        _ => "email-char-ok"
+    };
+
+    private static string GetDefaultTokenValue(string token) => token switch
+    {
+        "{{UserName}}" => "Rishabh Sharma",
+        "{{UserEmail}}" => "customer@vikashironix.com",
+        "{{Password}}" => "Ab3@xy9Z",
+        "{{ResetLink}}" => "https://localhost:7297/reset-password?token=sample",
+        "{{LoginUrl}}" => "https://localhost:7297/login",
+        "{{ExpiryMinutes}}" => "15",
+        "{{ContactPhone}}" => "+91 98765 43210",
+        "{{ContactEmail}}" => "support@vikashironix.com",
+        _ => "sample-value"
+    };
+
+    private static string GetKeyDisplayName(string templateKey) =>
+        Enum.TryParse<EmailTemplateType>(templateKey, ignoreCase: true, out var type)
+            ? type.ToDisplayName()
+            : templateKey;
+
+    private static string GetChannelText(NotificationType notificationType) => notificationType.ToString();
+
+    private static string GetChannelIcon(NotificationType notificationType) =>
+        notificationType == NotificationType.Sms
+            ? "mail"
+            : "mail";
+
+    private static string GetChannelBadgeClass(NotificationType notificationType) =>
+        notificationType == NotificationType.Sms ? "et-channel-badge-sms" : "et-channel-badge-email";
+
+    private static string GetTemplateIcon(string templateKey) => templateKey switch
+    {
+        "ForgotPassword" => "lock",
+        "Welcome" => "people",
+        "PasswordResetSuccess" => "shield",
+        _ => "mail"
+    };
+
+    private static string GetTemplateIconClass(string templateKey) => templateKey switch
+    {
+        "ForgotPassword" => "et-icon-reset",
+        "Welcome" => "et-icon-welcome",
+        "PasswordResetSuccess" => "et-icon-success",
+        _ => "et-icon-default"
+    };
+
+    private sealed class EmailTemplateListItem
+    {
+        public Guid Id { get; set; }
+        public string TemplateKey { get; set; } = string.Empty;
+        public NotificationType NotificationType { get; set; } = NotificationType.Email;
+        public string DisplayName { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public string Subject { get; set; } = string.Empty;
+        public bool IsActive { get; set; }
+        public DateTime? UpdatedAt { get; set; }
+    }
+
+    private sealed class CreateEmailTemplateRequest
+    {
+        public string TemplateKey { get; set; } = string.Empty;
+        public NotificationType NotificationType { get; set; } = NotificationType.Email;
+        public string DisplayName { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public string Subject { get; set; } = string.Empty;
+        public string Headline { get; set; } = string.Empty;
+        public string BodyHtml { get; set; } = string.Empty;
+        public string? Preheader { get; set; }
+        public string? ButtonLabel { get; set; }
+        public string? ButtonLinkToken { get; set; }
+        public string AvailableTokens { get; set; } = string.Empty;
+        public bool IsActive { get; set; }
+    }
+
+    private sealed class UpdateEmailTemplateRequest
+    {
+        public Guid Id { get; set; }
+        public string DisplayName { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public string Subject { get; set; } = string.Empty;
+        public string Headline { get; set; } = string.Empty;
+        public string BodyHtml { get; set; } = string.Empty;
+        public string? Preheader { get; set; }
+        public string? ButtonLabel { get; set; }
+        public string? ButtonLinkToken { get; set; }
+        public bool IsActive { get; set; }
+    }
+
+    private sealed class PreviewEmailTemplateRequest
+    {
+        public string Subject { get; set; } = string.Empty;
+        public string Headline { get; set; } = string.Empty;
+        public string BodyHtml { get; set; } = string.Empty;
+        public string? Preheader { get; set; }
+        public string? ButtonLabel { get; set; }
+        public string? ButtonLinkToken { get; set; }
+        public Dictionary<string, string> Tokens { get; set; } = new();
+    }
+
+    private sealed class EmailTemplatePreview
+    {
+        public string Subject { get; set; } = string.Empty;
+        public string HtmlBody { get; set; } = string.Empty;
+    }
+}

@@ -1,0 +1,285 @@
+@page "/broker-ledger"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using VikashERP.Web.Wasm.Models.Brokers
+@using VikashERP.Web.Wasm.Services.Interfaces
+@using VikashERP.Web.Wasm.Utils
+@inject IBrokerWebService BrokerService
+@inject IOrganizationBrandingService BrandingService
+@inject IJSRuntime JSRuntime
+@inject INotificationService Snackbar
+
+<PageTitle>Broker Ledger Statement</PageTitle>
+
+<header class="erp-page-heading erp-heading-spaced">
+    <h1 class="text-xl font-semibold text-ink">Broker Ledger</h1>
+    <p class="mt-1 text-sm text-muted">Generate and print commission statements for an account and date range.</p>
+</header>
+
+<section aria-label="Statement filters" class="mb-3 grid items-end gap-2 rounded-lg border border-line bg-surface p-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,18rem)_minmax(0,11rem)_minmax(0,11rem)_auto] lg:justify-start">
+    <div class="grid min-w-0 gap-1 text-sm font-medium">
+        <label for="broker-ledger-account">Broker</label>
+        @{
+            var selectOptions1 = new List<AppSelectOption>();
+            selectOptions1.Add(AppSelectOption.From(Guid.Empty, "Select broker"));
+            foreach (var broker in _brokers)
+            {
+                selectOptions1.Add(AppSelectOption.From(broker.Id, $"{broker.Name} ({broker.Phone})"));
+            }
+        }
+        <AppSelect id="broker-ledger-account" Searchable SearchPlaceholder="Search name or phone" class="@Field" @bind-Value="_selectedBrokerId" @bind-Value:after="ChangeBroker" Disabled="@_isLoadingData" Options="@selectOptions1" />
+    </div>
+    <div class="grid gap-1 text-sm font-medium"><span>Start date</span>
+        <AppDatePicker aria-label="Start date" class="@Field" @bind-Value="_startDate" @bind-Value:after="Invalidate" Disabled="@_isLoadingData"  />
+    </div>
+    <div class="grid gap-1 text-sm font-medium"><span>End date</span>
+        <AppDatePicker aria-label="End date" class="@Field" @bind-Value="_endDate" @bind-Value:after="Invalidate" Disabled="@_isLoadingData"  />
+    </div>
+    <div class="flex flex-wrap items-end gap-2">
+        <AppButton OnClick="FetchLedgerDataAsync" Disabled="@(_selectedBroker is null)" Loading="_isLoadingData">Generate</AppButton>
+        @if (_hasGenerated)
+        {
+            <AppButton Secondary OnClick="PrintStatement">Print / Save PDF</AppButton>
+        }
+    </div>
+</section>
+
+@if (_isLoadingData)
+{
+    <AppStatementSkeleton Label="Loading broker ledger statement" />
+}
+else if (_selectedBroker is null)
+{
+    <p class="rounded-lg border border-line bg-surface p-4 text-sm text-muted">Select a broker and click Generate to view the statement.</p>
+}
+else if (_hasGenerated)
+{
+    <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard Label="Opening Balance" Value="@FormatBalance(_openingBalance)" Hint="At start of period" />
+        <StatCard Label="Total Commission (Credit)" Value="@($"₹{_totalPeriodCredit:N2}")" Hint="Brokerage earned" />
+        <StatCard Label="Total Payments (Debit)" Value="@($"₹{_totalPeriodDebit:N2}")" Hint="Payouts received" />
+        <StatCard Label="Closing Balance" Value="@FormatBalance(_closingBalance)" Hint="Dues payable" />
+    </div>
+    <section aria-label="Broker ledger statement" class="min-w-0 rounded-lg border border-line bg-surface">
+            <div class="broker-ledger-printable px-4 py-5 sm:p-6">
+                <!-- Statement Header -->
+                <div class="statement-header flex flex-wrap justify-between gap-3">
+                    <div class="flex items-center gap-4">
+                        @if (!string.IsNullOrEmpty(BrandingService.Current.LogoUrl))
+                        {
+                            <img src="@BrandingService.Current.LogoUrl" class="company-logo" alt="Logo" />
+                        }
+                        <div>
+                            <div style="font-size: 1.3rem; font-weight: 900; letter-spacing: -0.5px;">
+                                @(!string.IsNullOrEmpty(BrandingService.Current.DisplayName) ? BrandingService.Current.DisplayName : "VIKASH IRON & STEEL")
+                            </div>
+                            <div style="font-size: 0.75rem; color: #475569;">
+                                @BrandingService.Current.AddressLine1, @BrandingService.Current.City, @BrandingService.Current.State - @BrandingService.Current.PinCode
+                            </div>
+                            <div style="font-size: 0.75rem; color: #475569;">
+                                @if (!string.IsNullOrWhiteSpace(BrandingService.Current.Email)) { <span>Email: @BrandingService.Current.Email</span> }
+                            </div>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="statement-title">Broker Ledger Statement</div>
+                        <div style="font-size: 0.8rem; text-align: right; color: #475569; margin-top: 4px;">
+                            Period: @_startDate?.ToString("dd MMM yyyy") to @_endDate?.ToString("dd MMM yyyy")
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Info Grid -->
+                <div class="info-grid">
+                    <div class="info-block">
+                        <h3>Statement For</h3>
+                        <p class="bold-value" style="font-size: 0.95rem;">@_selectedBroker.Name</p>
+                        <p>Phone: @_selectedBroker.Phone</p>
+                    </div>
+                    <div class="info-block" style="text-align: right;">
+                        <h3>Account Summary</h3>
+                        <p>Opening Balance: <span class="bold-value">@FormatBalance(_openingBalance)</span></p>
+                        <p>Total Credits (Commissions): <span class="bold-value">₹@_totalPeriodCredit.ToString("N2")</span></p>
+                        <p>Total Debits (Payments): <span class="bold-value">₹@_totalPeriodDebit.ToString("N2")</span></p>
+                        <p style="font-size: 0.95rem; border-top: 1px solid #cbd5e1; padding-top: 4px; margin-top: 4px;">
+                            Closing Balance: <span class="bold-value">@FormatBalance(_closingBalance)</span>
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Table -->
+                <div class="overflow-x-auto" role="region" aria-label="Statement transactions" tabindex="0">
+                <table class="erp-table statement-table min-w-[34rem]">
+                    <thead>
+                        <tr>
+                            <th style="width: 15%;">Date</th>
+                            <th style="width: 45%;">Particulars / Remarks</th>
+                            <th style="width: 13%;" class="text-right">Debit (Dr)</th>
+                            <th style="width: 13%;" class="text-right">Credit (Cr)</th>
+                            <th style="width: 14%;" class="text-right">Balance</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <!-- Opening Balance Row -->
+                        <tr>
+                            <td>@_startDate?.ToString("dd MMM yyyy")</td>
+                            <td><i>Opening Balance B/F</i></td>
+                            <td class="text-right">-</td>
+                            <td class="text-right">-</td>
+                            <td class="text-right balance-amount">@FormatBalance(_openingBalance)</td>
+                        </tr>
+
+                        @foreach (var entry in _ledgerEntries)
+                        {
+                            <tr>
+                                <td>@entry.TransactionDate.ToKolkataTime().ToString("dd MMM yyyy")</td>
+                                <td>
+                                    <strong>@entry.TransactionType</strong>
+                                    @if (!string.IsNullOrEmpty(entry.Remarks))
+                                    {
+                                        <span style="color: #64748b; font-size: 0.75rem; margin-left: 8px;">@entry.Remarks</span>
+                                    }
+                                </td>
+                                <td class="text-right debit-amount">
+                                    @(entry.Debit > 0 ? $"₹{entry.Debit:N2}" : "-")
+                                </td>
+                                <td class="text-right credit-amount">
+                                    @(entry.Credit > 0 ? $"₹{entry.Credit:N2}" : "-")
+                                </td>
+                                <td class="text-right balance-amount">
+                                    @FormatBalance(entry.RunningBalance)
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                </div>
+
+                <div class="mt-8 flex flex-wrap items-end justify-between gap-4">
+                    <div style="font-size: 0.75rem; color: #64748b;">
+                        Generated on: @DateTime.Now.ToString("dd MMM yyyy HH:mm")<br />
+                        This is a computer generated ledger statement.
+                    </div>
+                    <div style="text-align: right; width: min(240px, 100%); border-top: 1px solid #0f172a; padding-top: 8px;">
+                        <div style="font-size: 0.8rem; font-weight: 700;">Authorised Signatory</div>
+                        <div style="font-size: 0.72rem; color: #475569; margin-top: 2px;">
+                            for @(!string.IsNullOrEmpty(BrandingService.Current.DisplayName) ? BrandingService.Current.DisplayName : "VIKASH IRON & STEEL")
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+    </section>
+}
+
+<style>
+    .broker-ledger-printable .company-logo { width: 3rem; height: 3rem; object-fit: contain; }
+    .broker-ledger-printable .statement-title { font-size: 1.05rem; font-weight: 700; }
+    .broker-ledger-printable .info-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; margin: 1rem 0; }
+    .broker-ledger-printable .info-block { padding: .75rem; border: 1px solid var(--erp-line); border-radius: .5rem; font-size: .875rem; }
+    .broker-ledger-printable .info-block h3, .broker-ledger-printable .bold-value { font-weight: 600; }
+    .broker-ledger-printable .statement-table { width: 100%; border-collapse: collapse; font-size: .875rem; font-variant-numeric: tabular-nums; }
+    .broker-ledger-printable .statement-table th, .broker-ledger-printable .statement-table td { padding: .5rem; border-bottom: 1px solid var(--erp-line); }
+    .broker-ledger-printable .statement-table th { background: var(--erp-canvas); }
+    @@media print {
+        body:has(.broker-ledger-printable) * { visibility: hidden !important; }
+        body .broker-ledger-printable, body .broker-ledger-printable * { visibility: visible !important; }
+        body .broker-ledger-printable { position: absolute; inset: 0 auto auto 0; width: 100%; background: white !important; color: black !important; }
+        body .broker-ledger-printable .info-block { border-color: #cbd5e1; }
+        body .broker-ledger-printable .statement-table { min-width: 0; }
+        body .broker-ledger-printable tr { break-inside: avoid; }
+    }
+</style>
+
+@code {
+    private List<BrokerListDto> _brokers = new();
+    private BrokerListDto? _selectedBroker;
+    private const string Field = "w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary";
+    private Guid _selectedBrokerId;
+    private DateTime? _startDate = DateTime.Today.AddDays(-30);
+    private DateTime? _endDate = DateTime.Today;
+    private void ChangeBroker()
+    {
+        _selectedBroker = _brokers.Find(b => b.Id == _selectedBrokerId);
+        Invalidate();
+    }
+
+    private void Invalidate()
+    {
+        _hasGenerated = false;
+        _ledgerEntries.Clear();
+    }
+
+    private List<BrokerLedgerEntryDto> _ledgerEntries = new();
+    private bool _isLoadingData = false;
+    private bool _hasGenerated = false;
+
+    private decimal _openingBalance = 0;
+    private decimal _totalPeriodDebit = 0;
+    private decimal _totalPeriodCredit = 0;
+    private decimal _closingBalance = 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _brokers = await BrokerService.GetBrokersAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Error($"Error loading brokers: {ex.Message}");
+        }
+    }
+
+    private async Task FetchLedgerDataAsync()
+    {
+        if (_selectedBroker is null || _isLoadingData) return;
+        if (_startDate is null || _endDate is null || _startDate.Value.Date > _endDate.Value.Date)
+        {
+            Snackbar.Warning("Choose a valid statement period.");
+            return;
+        }
+
+        _isLoadingData = true;
+        _hasGenerated = false;
+        try
+        {
+            var allEntries = await BrokerService.GetBrokerLedgerAsync(_selectedBroker.Id);
+
+            var start = _startDate.Value;
+            var end = _endDate.Value;
+
+            var entriesBefore = allEntries
+                .Where(e => e.TransactionDate.ToKolkataTime().Date < start.Date)
+                .OrderBy(e => e.TransactionDate)
+                .ToList();
+
+            _ledgerEntries = allEntries
+                .Where(e => e.TransactionDate.ToKolkataTime().Date >= start.Date && e.TransactionDate.ToKolkataTime().Date <= end.Date)
+                .OrderBy(e => e.TransactionDate)
+                .ToList();
+
+            _openingBalance = entriesBefore.LastOrDefault()?.RunningBalance ?? 0;
+            _totalPeriodDebit = _ledgerEntries.Sum(e => e.Debit);
+            _totalPeriodCredit = _ledgerEntries.Sum(e => e.Credit);
+            _closingBalance = _ledgerEntries.LastOrDefault()?.RunningBalance ?? _openingBalance;
+
+            _hasGenerated = true;
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Error($"Error fetching ledger data: {ex.Message}");
+        }
+        finally
+        {
+            _isLoadingData = false;
+        }
+    }
+
+    private string FormatBalance(decimal amount)
+    {
+        if (amount == 0) return "₹0.00";
+        return amount > 0 ? $"₹{amount:N2} (Cr)" : $"₹{Math.Abs(amount):N2} (Dr)";
+    }
+
+    private Task PrintStatement() => JSRuntime.InvokeVoidAsync("print").AsTask();
+}

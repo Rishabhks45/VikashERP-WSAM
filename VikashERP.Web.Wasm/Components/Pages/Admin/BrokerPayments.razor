@@ -1,0 +1,307 @@
+@page "/broker-payments"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using System.Net.Http.Json
+@using VikashERP.Web.Wasm.Services
+@using VikashERP.Web.Wasm.Services.Interfaces
+@using VikashERP.Web.Wasm.Models.Brokers
+@using VikashERP.Web.Wasm.Validation
+@using VikashERP.Web.Wasm.Utils
+@inject IBrokerWebService BrokerWebService
+@inject INotificationService NotificationService
+
+<PageTitle>Broker Quick Payments & Commission</PageTitle>
+
+<div class="mb-8 grid min-w-0 gap-4 text-ink">
+    <header class="erp-page-heading flex flex-col items-start justify-between gap-3 border-b border-line pb-3 sm:flex-row sm:items-center">
+        <div><h1 class="text-xl font-bold">Broker Payments & Commission</h1><p class="mt-1 text-sm text-muted">Record payouts and commission credits for brokers and review the transaction history.</p></div>
+        <AppButton OnClick="OpenAddDrawer" Disabled="@_loading"><AppIcon Name="wallet" /> Record Transaction</AppButton>
+    </header>
+
+    @if (_loading)
+    {
+        <AppSummarySkeleton />
+        <AppTableSkeleton Label="Loading broker transactions" Columns="6" FilterControls="4" />
+    }
+    else
+    {
+        <AppGrid Class="grid-cols-2 gap-2.5 lg:grid-cols-4" role="region" aria-label="Summary">
+            <div class="@Metric"><span class="text-xs text-muted">Payments Today</span><strong class="@MetricValue">&#8377;@TodayPayments.ToString("N0")</strong></div>
+            <div class="@Metric"><span class="text-xs text-muted">Payments This Month</span><strong class="@MetricValue">&#8377;@MonthlyPayments.ToString("N0")</strong></div>
+            <div class="@Metric"><span class="text-xs text-muted">Commission This Month</span><strong class="@MetricValue">&#8377;@MonthlyCommission.ToString("N0")</strong></div>
+            <div class="@Metric"><span class="text-xs text-muted">Cash vs Digital</span><strong class="@MetricValue">@PaymentSplit</strong></div>
+        </AppGrid>
+        <AppTable TItem="RecentBrokerTransactionDto" Label="Transaction History" Items="@FilteredTransactions.ToArray()" Columns="@Columns"
+                  ResetPageKey="@((_transactionTypeFilter, _dateRange))" SearchPlaceholder="Search broker or transaction…" EmptyMessage="No records match these filters.">
+            <Filters>
+                <div class="grid gap-1 text-sm font-medium">
+    <label for="bp-type-filter">Transaction Type</label>
+    <AppSelect TValue="string" id="bp-type-filter" class="w-full" @bind-Value="_transactionTypeFilter" Options="@TypeFilterOptions" />
+
+</div>
+                <AppDateRangePicker Label="Date Range" @bind-Value="_dateRange" />
+            </Filters>
+        </AppTable>
+    }
+</div>
+
+<AppDrawer Open="@_drawerOpen" Label="Record Broker Transaction" OnClose="CancelDrawer">
+    <EditForm Model="@_editModel" OnValidSubmit="SaveTransactionAsync" class="flex h-full min-h-0 flex-col" novalidate>
+        <FluentValidationValidator />
+        <header class="flex shrink-0 items-center justify-between gap-3 border-b border-line px-5 py-4">
+            <h2 class="text-lg font-bold">Record Broker Transaction</h2>
+            <AppButton Secondary aria-label="Close panel" Disabled="@_saving" OnClick="CancelDrawer"><AppIcon Name="close" /></AppButton>
+        </header>
+        <div class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto overscroll-contain p-5">
+            <AppDatePicker @bind-Value="_editModel.TransactionDate" Label="Transaction Date *" MaxDate="@DateTime.Today" Required="true" />
+            <ValidationMessage For="@(() => _editModel.TransactionDate)" />
+            <div class="grid gap-1 text-sm">
+                <label for="bp-broker-search" class="font-medium">Broker *</label>
+                <input id="bp-broker-search" type="search" class="@Field" @bind="_brokerQuery" @bind:event="oninput" placeholder="Search name or phone" />
+                <AppSelect TValue="string" aria-label="Select broker" class="w-full" Options="@BrokerOptions" @bind-Value="SelectedBrokerValue" />
+                <ValidationMessage For="@(() => _editModel.SelectedBroker)" />
+            </div>
+            @if (_editModel.SelectedBroker is { } broker)
+            {
+                <p class="rounded-md border border-line bg-canvas px-3 py-2 text-sm">Current Balance: <strong>&#8377;@broker.CurrentBalance.ToString("N2")</strong></p>
+            }
+            <div class="grid gap-1 text-sm font-medium">
+    <label for="bp-type">Transaction Type *</label>
+    <AppSelect TValue="string" id="bp-type" class="w-full" @bind-Value="_editModel.TransactionType" Options="@TypeOptions" />
+    <ValidationMessage For="@(() => _editModel.TransactionType)" />
+</div>
+            <div class="grid gap-1 text-sm">
+                <label for="bp-amount" class="font-medium">Amount (&#8377;) *</label>
+                <InputNumber id="bp-amount" class="@Field" @bind-Value="_editModel.Amount" step="any" />
+                <ValidationMessage For="@(() => _editModel.Amount)" />
+            </div>
+            @if (_editModel.TransactionType == "Payment")
+            {
+                <div class="grid gap-1 text-sm font-medium">
+    <label for="bp-mode">Payment Mode *</label>
+    <AppSelect TValue="string" id="bp-mode" class="w-full" @bind-Value="_editModel.PaymentMode" Options="@ModeOptions" />
+    <ValidationMessage For="@(() => _editModel.PaymentMode)" />
+</div>
+            }
+            <div class="grid gap-1 text-sm">
+                <label for="bp-remarks" class="font-medium">Remarks / Description</label>
+                <InputTextArea id="bp-remarks" class="@Field" rows="3" @bind-Value="_editModel.Remarks" />
+                <ValidationMessage For="@(() => _editModel.Remarks)" />
+            </div>
+        </div>
+        <footer class="flex shrink-0 justify-between gap-2 border-t border-line px-5 py-3">
+            <AppButton Secondary OnClick="CancelDrawer" Disabled="@_saving">Cancel</AppButton>
+            <AppButton Type="submit" Loading="@_saving">Record Transaction</AppButton>
+        </footer>
+    </EditForm>
+</AppDrawer>
+
+
+@code {
+
+    private const string Metric = "min-w-0 rounded-lg border border-line bg-surface px-3 py-2.5";
+    private const string MetricValue = "mt-1 block break-words text-base font-bold tabular-nums";
+    private const string Field = "min-h-9 w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary";
+
+    private static readonly AppTableColumn<RecentBrokerTransactionDto>[] Columns =
+    [
+        new("Date", row => row.TransactionDate.ToKolkataTime().ToString("dd MMM yyyy"), row => row.TransactionDate),
+        new("Broker Name", row => row.BrokerName, row => row.BrokerName),
+        new("Type", row => row.TransactionType == "Payment" ? "Payout" : "Commission", row => row.TransactionType),
+        new("Amount", row => $"\u20B9{row.Amount:N2}", row => row.Amount, RightAligned: true, ValueClass: row => row.TransactionType == "Payment" ? "text-rose-600 font-semibold" : "text-emerald-600 font-semibold"),
+        new("Payment Mode", row => row.PaymentMode ?? "", row => row.PaymentMode),
+        new("Remarks", row => row.Remarks ?? "", row => row.Remarks)
+    ];
+
+    private AppSelectOption[] ModeOptions => _paymentModes.Select(mode => AppSelectOption.From(mode, mode)).ToArray();
+    private Task CancelDrawer() => _saving ? Task.CompletedTask : CloseDrawer();
+
+    private static readonly AppSelectOption[] TypeOptions =
+        [AppSelectOption.From("Payment", "Payout (Debit)"), AppSelectOption.From("Commission", "Commission Credit")];
+    private static readonly AppSelectOption[] TypeFilterOptions =
+        [AppSelectOption.From("", "All Types"), .. TypeOptions];
+    private string _brokerQuery = "";
+    private AppSelectOption[] BrokerOptions
+    {
+        get
+        {
+            var query = _brokerQuery.Trim();
+            var matching = _brokers.Where(b => b.Id == _editModel.SelectedBroker?.Id || b.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || (b.Phone?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false));
+            return [AppSelectOption.From("", "Select broker"), .. matching.Select(b => AppSelectOption.From(b.Id, $"{b.Name} (Bal: \u20B9{b.CurrentBalance:N0})"))];
+        }
+    }
+
+    private string SelectedBrokerValue
+    {
+        get => _editModel.SelectedBroker?.Id.ToString() ?? "";
+        set => _editModel.SelectedBroker = Guid.TryParse(value, out var id) ? _brokers.FirstOrDefault(broker => broker.Id == id) : null;
+    }
+
+
+    private List<RecentBrokerTransactionDto> _transactions = [];
+    private List<BrokerListDto> _brokers = [];
+    private string _transactionTypeFilter = string.Empty;
+    private AppDateRange _dateRange = new(DateTime.Today.AddDays(-30), DateTime.Today);
+    private bool _loading = true;
+    private bool _saving = false;
+
+    private bool _drawerOpen = false;
+    private BrokerTransactionFormModel _editModel = new();
+
+    private string[] _paymentModes = new[] { "Cash", "UPI", "NetBanking" };
+
+    private IEnumerable<RecentBrokerTransactionDto> FilteredTransactions
+    {
+        get
+        {
+            var query = _transactions.AsEnumerable();
+
+            if (!string.IsNullOrWhiteSpace(_transactionTypeFilter))
+            {
+                query = query.Where(t => string.Equals(t.TransactionType, _transactionTypeFilter, StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (_dateRange?.Start.HasValue == true)
+            {
+                query = query.Where(t => t.TransactionDate.Date >= _dateRange.Start.Value.Date);
+            }
+
+            if (_dateRange?.End.HasValue == true)
+            {
+                query = query.Where(t => t.TransactionDate.Date <= _dateRange.End.Value.Date);
+            }
+
+            return query;
+        }
+    }
+
+    private decimal TodayPayments => _transactions
+        .Where(t => t.TransactionType == "Payment" && t.TransactionDate.Date == DateTime.Today.Date)
+        .Sum(t => t.Amount);
+
+    private decimal MonthlyPayments => _transactions
+        .Where(t => t.TransactionType == "Payment" && t.TransactionDate.Year == DateTime.Today.Year && t.TransactionDate.Month == DateTime.Today.Month)
+        .Sum(t => t.Amount);
+
+    private decimal MonthlyCommission => _transactions
+        .Where(t => t.TransactionType == "Commission" && t.TransactionDate.Year == DateTime.Today.Year && t.TransactionDate.Month == DateTime.Today.Month)
+        .Sum(t => t.Amount);
+
+    private string PaymentSplit => GetPaymentSplit();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDataAsync();
+    }
+
+    private async Task LoadDataAsync()
+    {
+        _loading = true;
+        StateHasChanged();
+        try
+        {
+            _brokers = await BrokerWebService.GetBrokersAsync();
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Error($"Failed to fetch brokers: {ex.Message}");
+        }
+
+        try
+        {
+            _transactions = await BrokerWebService.GetRecentBrokerTransactionsAsync();
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Error($"Failed to fetch transactions: {ex.Message}");
+        }
+        finally
+        {
+            _loading = false;
+            StateHasChanged();
+        }
+    }
+
+    private void OpenAddDrawer()
+    {
+        _editModel = new BrokerTransactionFormModel 
+        { 
+            TransactionDate = DateTime.Today,
+            TransactionType = "Payment",
+            PaymentMode = "Cash"
+        };
+
+        _drawerOpen = true;
+    }
+
+    private Task CloseDrawer()
+    {
+        _drawerOpen = false;
+        _editModel = new BrokerTransactionFormModel();
+        _brokerQuery = "";
+        return Task.CompletedTask;
+    }
+
+    private async Task SaveTransactionAsync()
+    {
+        if (_editModel.SelectedBroker == null)
+        {
+            NotificationService.Warning("Please select a broker.");
+            return;
+        }
+
+        _saving = true;
+        StateHasChanged();
+        try
+        {
+            var request = new CreateBrokerTransactionDto
+            {
+                BrokerId = _editModel.SelectedBroker.Id,
+                Amount = _editModel.Amount,
+                TransactionType = _editModel.TransactionType,
+                PaymentMode = _editModel.TransactionType == "Payment" ? _editModel.PaymentMode : "N/A",
+                Remarks = _editModel.Remarks,
+                TransactionDate = _editModel.TransactionDate ?? DateTime.UtcNow
+            };
+
+            var success = await BrokerWebService.RecordBrokerTransactionAsync(request);
+            if (success)
+            {
+                NotificationService.Success($"Transaction of ₹{request.Amount:N2} successfully recorded.");
+                _drawerOpen = false;
+                await LoadDataAsync();
+            }
+            else
+            {
+                NotificationService.Error("Failed to record transaction. Please try again.");
+            }
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Error($"API Connection Error: {ex.Message}");
+        }
+        finally
+        {
+            _saving = false;
+            StateHasChanged();
+        }
+    }
+
+    private string GetPaymentSplit()
+    {
+        var payouts = _transactions.Where(t => t.TransactionType == "Payment").ToList();
+        if (!payouts.Any()) return "Cash: 0% | UPI: 0%";
+        var cash = payouts.Where(p => string.Equals(p.PaymentMode, "Cash", StringComparison.OrdinalIgnoreCase)).Sum(p => p.Amount);
+        var upi = payouts.Where(p => string.Equals(p.PaymentMode, "UPI", StringComparison.OrdinalIgnoreCase)).Sum(p => p.Amount);
+        var net = payouts.Where(p => string.Equals(p.PaymentMode, "NetBanking", StringComparison.OrdinalIgnoreCase)).Sum(p => p.Amount);
+        var total = cash + upi + net;
+        if (total == 0) return "Cash: 0% | UPI: 0%";
+
+        var cashPct = (cash / total) * 100;
+        var upiPct = (upi / total) * 100;
+        var netPct = (net / total) * 100;
+
+        return $"Cash: {cashPct:0}% | UPI: {upiPct:0}% | Net: {netPct:0}%";
+    }
+
+}

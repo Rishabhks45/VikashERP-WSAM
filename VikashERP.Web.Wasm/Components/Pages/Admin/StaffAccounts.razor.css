@@ -1,0 +1,188 @@
+.email-slide-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1300;
+    background: rgba(25, 25, 24, 0.45);
+    overflow: hidden;
+}
+
+.email-slide-panel {
+    position: fixed;
+    top: 0;
+    right: 0;
+    height: 100%;
+    height: 100dvh;
+    width: 100%;
+    max-width: 460px;
+    background: var(--erp-surface);
+    border-left: 1px solid var(--erp-line);
+    box-shadow: -12px 0 32px rgba(25, 25, 24, 0.12);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.email-slide-panel-inner {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.email-slide-panel-main {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.email-slide-panel-main ::deep form.email-slide-panel-form {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    height: 100%;
+    overflow: hidden;
+}
+
+.et-drawer-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    background: var(--erp-surface);
+    border-bottom: 1px solid var(--erp-line);
+    flex-shrink: 0;
+    position: relative;
+    z-index: 2;
+}
+
+.et-drawer-header-main {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+}
+
+.et-drawer-header-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    background: var(--erp-canvas);
+    color: var(--erp-ink);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border: 1px solid var(--erp-line);
+}
+
+.et-drawer-header-copy {
+    min-width: 0;
+}
+
+.et-drawer-header-title {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 650;
+    color: var(--erp-ink);
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+}
+
+.et-drawer-header-sub {
+    margin: 3px 0 0;
+    font-size: 0.8rem;
+    line-height: 1.45;
+    color: var(--erp-muted);
+}
+
+.et-drawer-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border: 1px solid var(--erp-line);
+    border-radius: 10px;
+    background: var(--erp-surface);
+    color: var(--erp-ink);
+    cursor: pointer;
+    flex-shrink: 0;
+    padding: 0;
+    transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.et-drawer-close:hover {
+    background: var(--erp-line);
+    border-color: var(--erp-muted);
+}
+
+.email-slide-panel-body {
+    flex: 1 1 0;
+    min-height: 0;
+    max-height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 14px 16px;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+}
+
+.email-slide-panel-footer {
+    flex-shrink: 0;
+    padding: 10px 16px;
+    border-top: 1px solid var(--erp-line);
+    background: var(--erp-surface);
+    z-index: 2;
+}
+
+.fade-in {
+    animation: emailFadeIn 0.25s ease-out forwards;
+}
+
+.fade-out {
+    animation: emailFadeOut 0.25s ease-in forwards;
+}
+
+.slide-in-right {
+    animation: emailSlideInRight 0.3s ease-out forwards;
+}
+
+.slide-out-right {
+    animation: emailSlideOutRight 0.3s ease-in forwards;
+}
+
+@keyframes emailFadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes emailFadeOut {
+    from { opacity: 1; }
+    to { opacity: 0; }
+}
+
+@keyframes emailSlideInRight {
+    from { transform: translateX(100%); }
+    to { transform: translateX(0); }
+}
+
+@keyframes emailSlideOutRight {
+    from { transform: translateX(0); }
+    to { transform: translateX(100%); }
+}
+
+@media (max-width: 640px) {
+    .email-slide-panel {
+        max-width: 100%;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .fade-in, .fade-out, .slide-in-right, .slide-out-right { animation-duration: 0.01ms; }
+}

@@ -1,0 +1,24 @@
+<header class="erp-page-heading flex flex-wrap items-start justify-between gap-2">
+    <div class="min-w-0">
+        @if (!string.IsNullOrWhiteSpace(Section))
+        {
+            <p class="mb-0.5 text-[0.6875rem] font-semibold uppercase leading-tight tracking-wide text-muted">@Section</p>
+        }
+        <h1 class="text-xl font-semibold leading-tight tracking-tight text-ink">@Title</h1>
+        @if (!string.IsNullOrWhiteSpace(Description))
+        {
+            <p class="mt-0.5 text-sm leading-snug text-muted">@Description</p>
+        }
+    </div>
+    @if (Actions is not null)
+    {
+        <div class="flex flex-wrap items-center gap-2">@Actions</div>
+    }
+</header>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Section { get; set; }
+    [Parameter] public string? Description { get; set; }
+    [Parameter] public RenderFragment? Actions { get; set; }
+}

@@ -1,0 +1,92 @@
+@page "/sales/print/{Id:guid}"
+@layout BlankLayout
+@using VikashERP.Web.Wasm.Services
+@inject ISalesWebService SalesService
+@inject IJSRuntime JSRuntime
+
+<PageTitle>Invoice PDF</PageTitle>
+
+<div class="mx-auto min-h-screen max-w-screen-2xl p-4 md:p-6">
+    <PageHeader Section="Sales" Title="@(_invoiceNumber is null ? "Invoice PDF" : $"Invoice {_invoiceNumber}")">
+        <Actions>
+            <a href="/sales" class="inline-flex min-h-10 items-center rounded-md border border-line bg-surface px-3 py-2 text-sm font-semibold text-ink hover:bg-canvas">Back to invoices</a>
+            @if (_pdfUrl is not null && !_loading)
+            {
+                <AppButton OnClick="PrintAsync" Secondary="true">Print</AppButton>
+                <a href="@_pdfUrl" download="@FileName" class="inline-flex min-h-10 items-center rounded-md bg-primary px-3 py-2 text-sm font-semibold text-white hover:bg-primary-hover">Download PDF</a>
+            }
+        </Actions>
+    </PageHeader>
+
+    @if (_printError)
+    {
+        <p class="mb-3 text-sm text-warning" role="status">The print window could not open. Download the PDF and print it from your device.</p>
+    }
+    @if (_loading)
+    {
+        <section class="min-h-96 space-y-4 rounded-xl border border-line bg-surface p-6" aria-busy="true">
+            <p role="status" class="text-sm text-muted">Loading invoice PDF…</p>
+            <div class="h-5 w-1/3 rounded bg-line" aria-hidden="true"></div>
+            <div class="h-24 rounded bg-line" aria-hidden="true"></div>
+            <div class="h-24 rounded bg-line" aria-hidden="true"></div>
+        </section>
+    }
+    else if (_pdfUrl is { } pdf)
+    {
+        <iframe src="@pdf" title="Invoice PDF" class="h-[75dvh] w-full rounded-xl border border-line bg-surface"></iframe>
+    }
+    else
+    {
+        <ErrorState Title="Invoice PDF is unavailable" Message="The server did not return a PDF for this invoice." Retry="LoadAsync" />
+    }
+</div>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private bool _loading;
+    private bool _printError;
+    private string? _pdfUrl;
+    private string? _invoiceNumber;
+    private Guid? _loadedId;
+    private int _loadVersion;
+    private string FileName => $"Invoice_{(_invoiceNumber ?? Id.ToString()).Replace('/', '-').Replace('\\', '-')}.pdf";
+
+    protected override Task OnParametersSetAsync() => _loadedId == Id ? Task.CompletedTask : LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var version = ++_loadVersion;
+        var invoiceId = Id;
+        _loadedId = invoiceId;
+        _loading = true;
+        _printError = false;
+        _pdfUrl = null;
+        _invoiceNumber = null;
+        try
+        {
+            var invoice = await SalesService.GetInvoiceByIdAsync(invoiceId);
+            var bytes = await SalesService.GetInvoicePdfAsync(invoiceId);
+            if (version != _loadVersion) return;
+
+            _invoiceNumber = invoice?.InvoiceNumber;
+            if (bytes is { Length: > 0 })
+                _pdfUrl = $"data:application/pdf;base64,{Convert.ToBase64String(bytes)}";
+        }
+        catch (HttpRequestException)
+        {
+            // Leave the visible retry state instead of reporting a successful PDF.
+        }
+        finally
+        {
+            if (version == _loadVersion) _loading = false;
+        }
+    }
+
+    private async Task PrintAsync()
+    {
+        if (_pdfUrl is null) return;
+        try { await JSRuntime.InvokeVoidAsync("printPdfBase64", _pdfUrl); }
+        catch (JSException) { _printError = true; }
+    }
+}

@@ -1,0 +1,178 @@
+@typeparam TItem
+@{
+    var filtered = FilteredRows.ToArray();
+    var pageCount = Math.Max(1, (filtered.Length + _pageSize - 1) / _pageSize);
+    var page = Math.Min(_page, pageCount - 1);
+}
+<section class="erp-table-frame text-ink" aria-label="@Label" aria-busy="@(Loading ? "true" : "false")">
+    @if (Loading) { <span class="sr-only" role="status">Loading @Label</span> }
+    <div class="erp-table-toolbar flex flex-wrap items-end border-b border-line p-2.5">
+        <label class="erp-search-field grid min-w-0 gap-1">
+            <span class="sr-only">@SearchLabel</span>
+            <input aria-label="@SearchLabel" placeholder="@(SearchPlaceholder ?? SearchLabel)" type="search" disabled="@Loading" class="@Field" @bind="_query" @bind:event="oninput" @bind:after="ResetPage" />
+        </label>
+        <label class="grid gap-1 text-sm font-medium">Filter column
+            @{
+                var selectOptions1 = new List<AppSelectOption>();
+                selectOptions1.Add(AppSelectOption.From("-1", "All columns"));
+                for (var i = 0; i < Columns.Count; i++) { selectOptions1.Add(AppSelectOption.From(i, Columns[i].Title)); }
+            }
+            <AppSelect Disabled="@Loading" aria-label="Filter column" class="@Field" @bind-Value="_filterColumn" @bind-Value:after="ResetPage" Options="@selectOptions1" />
+        </label>
+        @Filters
+        @if (OnRefresh.HasDelegate)
+        {
+            <AppButton Secondary Loading="Loading" OnClick="() => OnRefresh.InvokeAsync()">Refresh</AppButton>
+        }
+    </div>
+    @if (!Loading && filtered.Length == 0)
+    {
+        <p class="p-7 text-center text-sm text-muted">@EmptyMessage</p>
+    }
+    else
+    {
+        <div class="overflow-x-auto" role="region" aria-label="@($"{Label} table scroll area")" tabindex="0">
+            <table aria-label="@Label" class="erp-table w-full min-w-[34rem] text-left text-sm tabular-nums">
+                <thead class="bg-canvas text-muted">
+                    <tr>
+                        @for (var i = 0; i < Columns.Count; i++)
+                        {
+                            var columnIndex = i;
+                            var column = Columns[i];
+                            var sortIndex = _sort.FindIndex(x => x.Column == columnIndex);
+                            <th scope="col" class="px-4 py-3 @(column.RightAligned ? "text-right" : "text-left")"
+                                aria-sort="@(sortIndex == 0 ? (_sort[0].Descending ? "descending" : "ascending") : null)">
+                                <button type="button" disabled="@Loading" class="font-semibold hover:text-link focus-visible:outline-2 focus-visible:outline-primary"
+                                        title="Shift-click adds a secondary sort" @onclick="e => Sort(columnIndex, e.ShiftKey)">
+                                    @column.Title
+                                    @if (sortIndex >= 0) { <span aria-hidden="true">@(_sort[sortIndex].Descending ? "↓" : "↑")</span> }
+                                </button>
+                            </th>
+                        }
+                        @if (Actions is not null) { <th scope="col" class="px-4 py-3 text-right">Actions</th> }
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-line">
+                    @if (Loading)
+                    {
+                        @for (var row = 0; row < 4; row++)
+                        {
+                            <tr aria-hidden="true">
+                                @foreach (var column in Columns)
+                                {
+                                    <td><AppSkeleton Class="@(column.RightAligned ? "ml-auto h-4 w-2/3" : "h-4 w-2/3")" /></td>
+                                }
+                                @if (Actions is not null)
+                                {
+                                    <td><AppSkeleton Class="ml-auto h-7 w-16" /></td>
+                                }
+                            </tr>
+                        }
+                    }
+                    @foreach (var item in Loading ? Enumerable.Empty<TItem>() : filtered.Skip(page * _pageSize).Take(_pageSize))
+                    {
+                        <tr @key="item" class="hover:bg-canvas">
+                            @foreach (var column in Columns)
+                            {
+                                <td class="px-4 py-2 @(column.RightAligned ? "text-right" : "text-left")">
+                                    @if (column.ValueClass is null)
+                                    {
+                                        @column.Display(item)
+                                    }
+                                    else
+                                    {
+                                        <span class="@column.ValueClass(item)">@column.Display(item)</span>
+                                    }
+                                </td>
+                            }
+                            @if (Actions is not null)
+                            {
+                                <td class="px-4 py-2 text-right"><div class="flex flex-wrap justify-end gap-2">@Actions(item)</div></td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    @if (!Loading)
+    {
+        <footer class="flex flex-wrap items-center justify-between gap-2 border-t border-line p-3 text-sm">
+            <span class="text-muted" aria-live="polite">@filtered.Length records · Page @(page + 1) of @pageCount</span>
+            <div class="flex flex-wrap items-center gap-2">
+                <label class="flex items-center gap-2">Rows
+                    @{
+                        var selectOptions2 = new List<AppSelectOption>();
+                        selectOptions2.Add(AppSelectOption.From("10", "10"));
+                        selectOptions2.Add(AppSelectOption.From("25", "25"));
+                        selectOptions2.Add(AppSelectOption.From("50", "50"));
+                    }
+                    <AppSelect aria-label="Rows per page" class="@Field" @bind-Value="_pageSize" @bind-Value:after="ResetPage" Options="@selectOptions2" />
+                </label>
+                <AppButton Secondary Disabled="@(page == 0)" OnClick="() => _page = page - 1">Previous</AppButton>
+                <AppButton Secondary Disabled="@(page + 1 >= pageCount)" OnClick="() => _page = page + 1">Next</AppButton>
+            </div>
+        </footer>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyList<TItem> Items { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<AppTableColumn<TItem>> Columns { get; set; } = [];
+    [Parameter] public object? ResetPageKey { get; set; }
+    [Parameter] public RenderFragment? Filters { get; set; }
+    [Parameter] public RenderFragment<TItem>? Actions { get; set; }
+    [Parameter] public string EmptyMessage { get; set; } = "No matching records.";
+    [Parameter] public string? SearchPlaceholder { get; set; }
+    [Parameter] public string SearchLabel { get; set; } = "Search records";
+    [Parameter] public bool Loading { get; set; }
+    [Parameter] public EventCallback OnRefresh { get; set; }
+
+    private const string Field = "rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary";
+    private string _query = "";
+    private int _filterColumn = -1;
+    private readonly List<(int Column, bool Descending)> _sort = [];
+    private int _pageSize = 10;
+    private int _page;
+    private object? _previousPageKey;
+
+    protected override void OnParametersSet()
+    {
+        if (Equals(ResetPageKey, _previousPageKey)) return;
+        _previousPageKey = ResetPageKey;
+        ResetPage();
+    }
+
+    private IEnumerable<TItem> FilteredRows
+    {
+        get
+        {
+            var text = _query.Trim();
+            var rows = text.Length == 0
+                ? Items.AsEnumerable()
+                : Items.Where(x => Columns.Where((_, i) => _filterColumn < 0 || _filterColumn == i)
+                    .Any(c => c.Display(x).Contains(text, StringComparison.CurrentCultureIgnoreCase)));
+            IOrderedEnumerable<TItem>? ordered = null;
+            foreach (var (index, descending) in _sort)
+            {
+                var selector = Columns[index].SortValue;
+                ordered = ordered is null
+                    ? (descending ? rows.OrderByDescending(selector) : rows.OrderBy(selector))
+                    : (descending ? ordered.ThenByDescending(selector) : ordered.ThenBy(selector));
+            }
+            return ordered is null ? rows : ordered;
+        }
+    }
+
+    private void ResetPage() => _page = 0;
+    private void Sort(int column, bool append)
+    {
+        var index = _sort.FindIndex(x => x.Column == column);
+        var descending = index >= 0 && !_sort[index].Descending;
+        if (!append) _sort.Clear();
+        if (append && index >= 0) _sort[index] = (column, descending);
+        else _sort.Add((column, descending));
+        ResetPage();
+    }
+}

@@ -1,0 +1,355 @@
+@page "/quick-payments"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@implements IAsyncDisposable
+@using VikashERP.Web.Wasm.Services
+@using VikashERP.Web.Wasm.Services.Interfaces
+@using VikashERP.Web.Wasm.Models
+@using VikashERP.Web.Wasm.Validation
+@inject ICustomerWebService CustomerWebService
+@inject INotificationService NotificationService
+@inject IJSRuntime JSRuntime
+
+<PageTitle>Customer Quick Payments</PageTitle>
+
+<div class="mb-8 grid min-w-0 gap-4 text-ink">
+    <header class="erp-page-heading flex flex-col items-start justify-between gap-3 border-b border-line pb-3 sm:flex-row sm:items-center">
+        <div>
+            <h1 class="text-xl font-bold">Customer Quick Payments</h1>
+            <p class="mt-1 text-sm text-muted">Record customer dues payments and review collection history.</p>
+        </div>
+        <AppButton OnClick="OpenAddDrawer" Disabled="@_loading"><AppIcon Name="wallet" /> Record Payment</AppButton>
+    </header>
+
+    @if (_loading)
+    {
+        <AppSummarySkeleton />
+        <AppTableSkeleton Label="Loading payment history" Columns="5" FilterControls="4" />
+    }
+    else
+    {
+        <AppGrid Class="grid-cols-2 gap-2.5 lg:grid-cols-4" role="region" aria-label="Payment summary">
+            <div class="@Metric"><span class="text-xs text-muted">Total Payments (Today)</span><strong class="@MetricValue">&#8377;@TodayPayments.ToString("N0")</strong></div>
+            <div class="@Metric"><span class="text-xs text-muted">Total Payments (Monthly)</span><strong class="@MetricValue">&#8377;@MonthlyPayments.ToString("N0")</strong></div>
+            <div class="@Metric"><span class="text-xs text-muted">Top Payer (This Month)</span><strong class="@MetricValue">@TopPayer</strong></div>
+            <div class="@Metric"><span class="text-xs text-muted">Cash vs Digital Split</span><strong class="@MetricValue">@PaymentSplit</strong></div>
+        </AppGrid>
+
+        <section class="min-w-0" aria-labelledby="payment-history-title">
+            <h2 id="payment-history-title" class="mb-2 text-base font-semibold">Payment History</h2>
+            <AppTable TItem="RecentCustomerPaymentDto" Label="Payment History" Items="@FilteredPayments.ToArray()"
+                      Columns="@PaymentColumns" ResetPageKey="@((_paymentModeFilter, _dateRange))"
+                      SearchPlaceholder="Search payments..." EmptyMessage="No payments match these filters.">
+                <Filters>
+                    <div class="grid gap-1 text-sm font-medium">
+                        <label for="qp-mode-filter">Payment Mode</label>
+                        <AppSelect TValue="string" id="qp-mode-filter" @bind-Value="_paymentModeFilter" Options="@ModeFilterOptions" />
+                    </div>
+                    <AppDateRangePicker Label="Date Range" @bind-Value="_dateRange" />
+                </Filters>
+            </AppTable>
+        </section>
+    }
+</div>
+
+@if (_drawerOpen)
+{
+    <div class="qp-overlay fixed inset-0 z-[1300] overflow-hidden bg-black/50 @(_drawerClosing ? "qp-fade-out" : "qp-fade-in")" @onclick="CloseDrawer">
+        <div class="qp-panel fixed inset-y-0 right-0 flex h-dvh w-full max-w-[32.5rem] flex-col overflow-hidden border-l border-line bg-surface text-ink shadow-xl @(_drawerClosing ? "qp-slide-out" : "qp-slide-in")"
+             role="dialog" aria-modal="true" aria-labelledby="qp-drawer-title" @onclick:stopPropagation="true">
+            <header class="flex shrink-0 items-start justify-between gap-3 border-b border-line px-5 py-4">
+                <div class="flex items-start gap-3">
+                    <span class="grid size-9 shrink-0 place-items-center rounded-md border border-line bg-canvas"><AppIcon Name="wallet" /></span>
+                    <div>
+                        <h2 id="qp-drawer-title" class="text-lg font-bold">Record Dues Payment</h2>
+                        <p class="mt-1 text-sm text-muted">Record a cash or digital payment against customer dues.</p>
+                    </div>
+                </div>
+                <button type="button" class="grid size-9 shrink-0 place-items-center rounded-md border border-line hover:bg-canvas" aria-label="Close panel" disabled="@_saving" @onclick="CloseDrawer"><AppIcon Name="close" /></button>
+            </header>
+
+            <EditForm Model="@_editModel" OnValidSubmit="SavePaymentAsync" class="flex min-h-0 flex-1 flex-col" novalidate>
+                <FluentValidationValidator />
+                <div class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto overscroll-contain p-5">
+                    <AppDatePicker @bind-Value="_editModel.PaymentDate" Label="Payment Date *" MaxDate="@DateTime.Today" Required="true" />
+
+                    <div class="grid gap-1 text-sm">
+                        <label class="font-medium" for="qp-customer">Customer *</label>
+                        <AppSelect TValue="string" id="qp-customer" aria-label="Select customer" class="w-full"
+                                   @bind-Value="SelectedCustomerValue" Options="@CustomerOptions" Searchable SearchPlaceholder="Search name, company or account" />
+                        <ValidationMessage For="@(() => _editModel.SelectedCustomer)" />
+                    </div>
+
+                    @if (_editModel.SelectedCustomer is { } customer)
+                    {
+                        <div class="rounded-md border border-line bg-canvas px-3 py-2 text-sm">
+                            Current Dues: <strong>&#8377;@customer.CurrentBalance.ToString("N2")</strong>
+                        </div>
+                    }
+
+                    <div class="grid gap-1 text-sm">
+                        <label class="font-medium" for="qp-amount">Amount Received (&#8377;) *</label>
+                        <InputNumber id="qp-amount" class="@Field" @bind-Value="_editModel.Amount" step="any" />
+                        <ValidationMessage For="@(() => _editModel.Amount)" />
+                    </div>
+                    <div class="grid gap-1 text-sm">
+                        <label class="font-medium" for="qp-mode">Payment Mode *</label>
+                        <AppSelect TValue="string" id="qp-mode" class="w-full" @bind-Value="_editModel.PaymentMode" Options="@ModeOptions" />
+                        <ValidationMessage For="@(() => _editModel.PaymentMode)" />
+                    </div>
+                    <div class="grid gap-1 text-sm">
+                        <label class="font-medium" for="qp-remarks">Remarks / Description</label>
+                        <InputTextArea id="qp-remarks" class="@Field" rows="3" @bind-Value="_editModel.Remarks" />
+                        <ValidationMessage For="@(() => _editModel.Remarks)" />
+                    </div>
+                </div>
+                <footer class="flex shrink-0 justify-between gap-2 border-t border-line px-5 py-3">
+                    <AppButton Secondary Disabled="@_saving" OnClick="CloseDrawer">Cancel</AppButton>
+                    <AppButton Type="submit" Loading="@_saving">@(_saving ? "Recording..." : "Record Payment")</AppButton>
+                </footer>
+            </EditForm>
+        </div>
+    </div>
+}
+
+@code {
+    private List<RecentCustomerPaymentDto> _payments = [];
+    private List<CustomerListDto> _customers = [];
+    private string _paymentModeFilter = string.Empty;
+    private AppDateRange _dateRange = new(DateTime.Today.AddDays(-30), DateTime.Today);
+    private bool _loading = true;
+    private bool _saving = false;
+
+    private bool _drawerOpen = false;
+    private bool _drawerClosing = false;
+    private bool _bodyScrollLocked = false;
+    private QuickPaymentFormModel _editModel = new();
+
+
+    private const string Metric = "min-w-0 rounded-lg border border-line bg-surface px-3 py-2.5";
+    private const string MetricValue = "mt-1 block break-words text-base font-bold tabular-nums";
+    private const string Field = "min-h-9 w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary";
+
+    private static readonly AppTableColumn<RecentCustomerPaymentDto>[] PaymentColumns =
+    [
+        new("Date", row => row.TransactionDate.ToKolkataTime().ToString("dd MMM yyyy"), row => row.TransactionDate),
+        new("Customer Name", row => row.CustomerName, row => row.CustomerName),
+        new("Amount Paid", row => $"\u20B9{row.Amount:N2}", row => row.Amount, RightAligned: true),
+        new("Payment Mode", row => row.PaymentMode ?? "", row => row.PaymentMode),
+        new("Remarks", row => row.Remarks ?? "", row => row.Remarks)
+    ];
+
+    private static readonly AppSelectOption[] ModeOptions =
+        new[] { "Cash", "UPI", "NetBanking" }.Select(mode => AppSelectOption.From(mode, mode)).ToArray();
+    private static readonly AppSelectOption[] ModeFilterOptions =
+        [AppSelectOption.From("", "All Modes"), .. ModeOptions];
+
+    private string SelectedCustomerValue
+    {
+        get => _editModel.SelectedCustomer?.Id.ToString() ?? "";
+        set => _editModel.SelectedCustomer = Guid.TryParse(value, out var id)
+            ? _customers.FirstOrDefault(customer => customer.Id == id)
+            : null;
+    }
+
+    private IReadOnlyList<AppSelectOption> CustomerOptions
+    {
+        get
+        {
+            var matching = _customers.ToList();
+            if (_editModel.SelectedCustomer is { } selected && !matching.Any(customer => customer.Id == selected.Id))
+                matching.Insert(0, selected);
+            return [AppSelectOption.From("", "Select customer"), .. matching.Select(customer => AppSelectOption.From(customer.Id, CustomerToString(customer)))];
+        }
+    }
+
+
+
+    private IEnumerable<RecentCustomerPaymentDto> FilteredPayments
+    {
+        get
+        {
+            var query = _payments.AsEnumerable();
+
+            if (!string.IsNullOrWhiteSpace(_paymentModeFilter))
+            {
+                query = query.Where(p => string.Equals(p.PaymentMode, _paymentModeFilter, StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (_dateRange?.Start.HasValue == true)
+            {
+                query = query.Where(p => p.TransactionDate.Date >= _dateRange.Start.Value.Date);
+            }
+
+            if (_dateRange?.End.HasValue == true)
+            {
+                query = query.Where(p => p.TransactionDate.Date <= _dateRange.End.Value.Date);
+            }
+
+            return query;
+        }
+    }
+
+    private decimal TodayPayments => _payments
+        .Where(p => p.TransactionDate.Date == DateTime.Today.Date)
+        .Sum(p => p.Amount);
+
+    private decimal MonthlyPayments => _payments
+        .Where(p => p.TransactionDate.Year == DateTime.Today.Year && p.TransactionDate.Month == DateTime.Today.Month)
+        .Sum(p => p.Amount);
+
+    private string TopPayer => GetTopPayer();
+    private string PaymentSplit => GetPaymentSplit();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDataAsync();
+    }
+
+    private async Task LoadDataAsync()
+    {
+        _loading = true;
+        StateHasChanged();
+        try
+        {
+            _payments = await CustomerWebService.GetRecentPaymentsAsync();
+            _customers = await CustomerWebService.GetCustomersAsync();
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Error($"Failed to fetch ledger details: {ex.Message}");
+        }
+        finally
+        {
+            _loading = false;
+            StateHasChanged();
+        }
+    }
+
+    private Func<CustomerListDto, string> CustomerToString = c => c == null 
+        ? "" 
+        : $"{(c.CompanyName != null ? c.CompanyName + " - " : "")}{c.FirstName} {c.LastName} ({c.AccountNumber})";
+
+    private void OpenAddDrawer()
+    {
+        _editModel = new QuickPaymentFormModel 
+        { 
+            PaymentDate = DateTime.Today,
+            PaymentMode = "Cash"
+        };
+
+        _drawerOpen = true;
+    }
+
+    private async Task CloseDrawer()
+    {
+        if (_drawerClosing)
+            return;
+
+        _drawerClosing = true;
+        StateHasChanged();
+        await Task.Delay(300);
+        _drawerOpen = false;
+        _drawerClosing = false;
+        _editModel = new QuickPaymentFormModel();
+
+    }
+
+    private async Task SavePaymentAsync()
+    {
+        if (_editModel.SelectedCustomer == null)
+        {
+            NotificationService.Warning("Please select a customer.");
+            return;
+        }
+
+        _saving = true;
+        StateHasChanged();
+        try
+        {
+            var request = new CreateCustomerPaymentDto
+            {
+                CustomerId = _editModel.SelectedCustomer.Id,
+                Amount = _editModel.Amount,
+                PaymentMode = _editModel.PaymentMode,
+                Remarks = _editModel.Remarks,
+                PaymentDate = _editModel.PaymentDate ?? DateTime.UtcNow
+            };
+
+            var success = await CustomerWebService.RecordCustomerPaymentAsync(request);
+            if (success)
+            {
+                NotificationService.Success($"Payment of ₹{request.Amount:N2} successfully recorded.");
+                _drawerOpen = false;
+                await LoadDataAsync();
+            }
+            else
+            {
+                NotificationService.Error("Failed to record payment. Please try again.");
+            }
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Error($"API Connection Error: {ex.Message}");
+        }
+        finally
+        {
+            _saving = false;
+            StateHasChanged();
+        }
+    }
+
+    private string GetTopPayer()
+    {
+        if (!_payments.Any()) return "N/A";
+        var top = _payments
+            .Where(p => p.TransactionDate.Year == DateTime.Today.Year && p.TransactionDate.Month == DateTime.Today.Month)
+            .GroupBy(p => p.CustomerName)
+            .Select(g => new { Name = g.Key, Total = g.Sum(p => p.Amount) })
+            .OrderByDescending(x => x.Total)
+            .FirstOrDefault();
+        return top != null ? $"{top.Name} (₹{top.Total:N0})" : "N/A";
+    }
+
+    private string GetPaymentSplit()
+    {
+        if (!_payments.Any()) return "Cash: 0% | UPI: 0%";
+        var cash = _payments.Where(p => string.Equals(p.PaymentMode, "Cash", StringComparison.OrdinalIgnoreCase)).Sum(p => p.Amount);
+        var upi = _payments.Where(p => string.Equals(p.PaymentMode, "UPI", StringComparison.OrdinalIgnoreCase)).Sum(p => p.Amount);
+        var net = _payments.Where(p => string.Equals(p.PaymentMode, "NetBanking", StringComparison.OrdinalIgnoreCase)).Sum(p => p.Amount);
+        var total = cash + upi + net;
+        if (total == 0) return "Cash: 0% | UPI: 0%";
+        
+        var cashPct = (cash / total) * 100;
+        var upiPct = (upi / total) * 100;
+        var netPct = (net / total) * 100;
+
+        return $"Cash: {cashPct:0}% | UPI: {upiPct:0}% | Net: {netPct:0}%";
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var shouldLock = _drawerOpen && !_drawerClosing;
+        if (shouldLock == _bodyScrollLocked)
+            return;
+
+        _bodyScrollLocked = shouldLock;
+        await JSRuntime.InvokeVoidAsync("eval", shouldLock
+            ? "document.documentElement.classList.add('email-panel-open');document.body.classList.add('email-panel-open')"
+            : "document.documentElement.classList.remove('email-panel-open');document.body.classList.remove('email-panel-open')");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (!_bodyScrollLocked)
+            return;
+
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("eval", "document.documentElement.classList.remove('email-panel-open');document.body.classList.remove('email-panel-open')");
+        }
+        catch
+        {
+            // Ignored if JS runtime is disconnected during disposal
+        }
+    }
+}

@@ -1,0 +1,62 @@
+@implements IDisposable
+@inject INotificationService Notifications
+
+<div class="pointer-events-none fixed inset-x-3 bottom-4 z-[1500] flex flex-col items-end gap-2 sm:left-auto sm:right-5 sm:w-96">
+    @foreach (var toast in _items)
+    {
+        <div @key="toast.Id" class="pointer-events-auto flex w-full items-start gap-3 rounded-lg border border-line bg-surface px-4 py-3 text-sm shadow-lg">
+            <p class="@MessageClass(toast.Kind)" role="@(toast.Kind == NotificationKind.Error ? "alert" : "status")">@toast.Message</p>
+            <button type="button" aria-label="Dismiss notification" class="ml-auto shrink-0 rounded p-1 text-muted hover:bg-canvas focus-visible:outline-2 focus-visible:outline-primary" @onclick="() => Dismiss(toast.Id)">
+                <AppIcon Name="close" Size="16" />
+            </button>
+        </div>
+    }
+</div>
+
+@code {
+    private readonly CancellationTokenSource _lifetime = new();
+    private readonly List<Toast> _items = [];
+    private long _nextId;
+    private bool _disposed;
+
+    protected override void OnInitialized() => Notifications.Published += Publish;
+
+    private void Publish(string message, NotificationKind kind) =>
+        _ = InvokeAsync(async () =>
+        {
+            if (_disposed || string.IsNullOrWhiteSpace(message)) return;
+            var toast = new Toast(++_nextId, message, kind);
+            _items.Add(toast);
+            if (_items.Count > 4) _items.RemoveAt(0);
+            StateHasChanged();
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(kind == NotificationKind.Error ? 10 : 6), _lifetime.Token);
+                if (!_disposed) Dismiss(toast.Id);
+            }
+            catch (OperationCanceledException) when (_disposed) { }
+        });
+
+    private void Dismiss(long id)
+    {
+        if (_items.RemoveAll(item => item.Id == id) > 0) StateHasChanged();
+    }
+
+    private static string MessageClass(NotificationKind kind) => kind switch
+    {
+        NotificationKind.Success => "min-w-0 break-words text-success-text",
+        NotificationKind.Warning => "min-w-0 break-words text-warning-text",
+        NotificationKind.Error => "min-w-0 break-words text-danger-text",
+        _ => "min-w-0 break-words text-ink"
+    };
+
+    public void Dispose()
+    {
+        _disposed = true;
+        Notifications.Published -= Publish;
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+
+    private sealed record Toast(long Id, string Message, NotificationKind Kind);
+}

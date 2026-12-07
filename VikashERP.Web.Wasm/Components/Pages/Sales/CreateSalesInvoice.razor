@@ -1,0 +1,753 @@
+@page "/sales/create"
+@using VikashERP.Web.Wasm.Models
+@using VikashERP.Web.Wasm.Services
+@using VikashERP.Web.Wasm.Services.Interfaces
+@inject ISalesWebService SalesService
+@inject ICustomerWebService CustomerService
+@inject IProductWebService ProductService
+@inject ITimezoneService TimezoneService
+@inject NavigationManager NavManager
+@inject INotificationService Snackbar
+@using VikashERP.Web.Wasm.Components.Shared
+@implements IDisposable
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+
+<PageTitle>Transaction Audit</PageTitle>
+
+<div class="min-w-0 pb-6">
+
+    <header class="erp-page-heading erp-heading-spaced flex flex-wrap items-start justify-between gap-3">
+        <div>
+            <p class="mb-1 text-sm text-muted"><a href="/sales" class="text-link hover:underline">Sales invoices</a> <span aria-hidden="true">/</span> @(_editingDraftId.HasValue ? "Draft" : "New invoice")</p>
+            <h1 class="text-2xl font-semibold text-ink">@(_editingDraftId.HasValue ? "Edit sales invoice" : "New sales invoice")</h1>
+        </div>
+        <div class="flex flex-wrap gap-2">
+            <AppButton Secondary Disabled="@_isSaving" OnClick="OpenRetailInvoice"><AppIcon Name="cart" /> Retail sale (Khudra)</AppButton>
+            <AppButton Secondary Disabled="@_isSaving" OnClick="OpenNewInvoice"><AppIcon Name="plus" /> New transaction</AppButton>
+        </div>
+    </header>
+
+    @if (_isLoadingData)
+    {
+        <div role="status" class="grid gap-4 lg:grid-cols-[2fr_1fr]">
+            <span class="sr-only">Loading sales invoice</span>
+            <div class="grid gap-4" aria-hidden="true">
+                <div class="h-36 animate-pulse rounded-lg border border-line bg-surface motion-reduce:animate-none"></div>
+                <div class="h-56 animate-pulse rounded-lg border border-line bg-surface motion-reduce:animate-none"></div>
+            </div>
+            <div class="h-64 animate-pulse rounded-lg border border-line bg-surface motion-reduce:animate-none" aria-hidden="true"></div>
+        </div>
+    }
+    else
+    {
+        <EditForm Model="@_model" OnValidSubmit="SaveInvoiceAsync" novalidate>
+            <DataAnnotationsValidator />
+
+            <div class="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
+                <div class="min-w-0">
+
+                    <section class="mb-4 rounded-lg border border-line bg-surface p-4 text-ink" aria-labelledby="invoice-customer-heading">
+                        <h2 id="invoice-customer-heading" class="mb-3 font-semibold">Customer / Shop</h2>
+                        <div class="grid gap-3 sm:grid-cols-[2fr_1fr]">
+                            <div class="grid min-w-0 gap-3">
+                                <div class="grid gap-1">
+                                    <label for="invoice-customer" class="text-sm font-medium">Customer / Shop <span aria-hidden="true">*</span></label>
+                                    @{
+                                        var selectOptions1 = new List<AppSelectOption>();
+                                        selectOptions1.Add(AppSelectOption.From(Guid.Empty, "Select customer"));
+                                        foreach (var customer in _customers)
+                                        {
+                                            selectOptions1.Add(AppSelectOption.From(customer.Id, CustomerOptionLabel(customer)));
+                                        }
+                                    }
+                                    <AppSelect TValue="Guid" id="invoice-customer" class="@InvoiceFieldClass" Value="@_model.CustomerId" ValueChanged="OnCustomerChanged" ValueExpression="@(() => _model.CustomerId)" aria-required="true" Disabled="@_isSaving" Options="@selectOptions1" Searchable SearchPlaceholder="Search customer, shop or account" />
+                                </div>
+                                <div><AppButton Secondary Disabled="@_isSaving" OnClick="OpenCustomerProfiles">Customer profiles</AppButton></div>
+                            </div>
+                            <div class="grid content-start gap-1">
+                                <label for="invoice-date" class="text-sm font-medium">Invoice date <span aria-hidden="true">*</span></label>
+                                <AppDatePicker TValue="DateTime?" id="invoice-date" class="@InvoiceFieldClass"
+                                           MinDate="@DateTime.Today"
+                                           @bind-Value="_invoiceDate" Required="true" Disabled="@_isSaving"  />
+                                <ValidationMessage For="@(() => _invoiceDate)" />
+                            </div>
+                        </div>
+
+                        @if (_selectedCustomer is { } selected)
+                        {
+                            bool isKhudra = selected.FirstName.Contains("Cash", StringComparison.OrdinalIgnoreCase)
+                                         || selected.CompanyName?.Contains("CASH", StringComparison.OrdinalIgnoreCase) == true
+                                         || selected.CompanyName?.Contains("KHUDRA", StringComparison.OrdinalIgnoreCase) == true;
+                            if (isKhudra)
+                            {
+                                <fieldset class="mt-4 min-w-0 rounded-md border border-line p-3">
+                                    <legend class="px-1 text-sm font-semibold">Walk-in customer details</legend>
+                                    <div class="grid gap-3 sm:grid-cols-2">
+                                        <label class="grid gap-1 text-sm font-medium">
+                                            Customer name <span class="sr-only">(required)</span>
+                                            <InputText class="@InvoiceFieldClass" @bind-Value="_khudraName" aria-required="true" disabled="@_isSaving" />
+                                        </label>
+                                        <label class="grid gap-1 text-sm font-medium">
+                                            Mobile number
+                                            <InputText type="tel" class="@InvoiceFieldClass" @bind-Value="_khudraPhone" disabled="@_isSaving" />
+                                        </label>
+                                        @if (_showAdvancedKhudra)
+                                        {
+                                            <label class="grid gap-1 text-sm font-medium">
+                                                GSTIN (optional)
+                                                <InputText class="@InvoiceFieldClass" @bind-Value="_khudraGstin" disabled="@_isSaving" />
+                                            </label>
+                                            <label class="grid gap-1 text-sm font-medium">
+                                                Address/city (optional)
+                                                <InputText class="@InvoiceFieldClass" @bind-Value="_khudraAddress" disabled="@_isSaving" />
+                                            </label>
+                                        }
+                                    </div>
+                                    <div class="mt-3">
+                                        <AppButton Secondary Disabled="@_isSaving"
+                                                   aria-expanded="@(_showAdvancedKhudra ? "true" : "false")"
+                                                   OnClick="@(() => _showAdvancedKhudra = !_showAdvancedKhudra)">
+                                            @(_showAdvancedKhudra ? "Hide GST and address" : "Add GST and address")
+                                        </AppButton>
+                                    </div>
+                                </fieldset>
+                            }
+                            else
+                            {
+                                <div class="mt-4 flex items-start gap-3 rounded-md border border-line bg-canvas p-3">
+                                    <span aria-hidden="true" class="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-sm font-semibold text-white">
+                                        @(CustomerOptionLabel(selected).FirstOrDefault('C'))
+                                    </span>
+                                    <div class="min-w-0 break-words">
+                                        <p class="text-sm font-semibold">@CustomerOptionLabel(selected)</p>
+                                        <p class="text-xs text-muted">@selected.Phone</p>
+                                        @if (!string.IsNullOrWhiteSpace(selected.Gstin))
+                                        {
+                                            <p class="text-xs text-muted">GSTIN: @selected.Gstin</p>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        }
+                    </section>
+
+                    <section class="mb-4 min-w-0 rounded-lg border border-line bg-surface p-4 text-ink" aria-labelledby="trade-ledger-heading">
+                        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                            <h2 id="trade-ledger-heading" class="font-semibold">Trade Ledger</h2>
+                            <label class="inline-flex items-center gap-2 text-sm font-medium">
+                                <InputCheckbox class="size-4 accent-primary" @bind-Value="_isGstApplied"
+                                               @bind-Value:after="CalculateTotals" disabled="@_isSaving" />
+                                GST (18%)
+                            </label>
+                        </div>
+
+                        @for (var index = 0; index < _model.Items.Count; index++)
+                        {
+                            var item = _model.Items[index];
+                            var lineNo = index + 1;
+                            <fieldset @key="item" class="mb-3 min-w-0 border-b border-line p-2 pb-3">
+                                <legend class="px-1 text-sm font-semibold">Line @lineNo</legend>
+                                <div class="grid min-w-0 gap-3 sm:grid-cols-2 2xl:grid-cols-4">
+                                    <label class="grid min-w-0 gap-1 text-sm font-medium">
+                                        Resource
+                                        @{
+                                            var selectOptions2 = new List<AppSelectOption>();
+                                            selectOptions2.Add(AppSelectOption.From(Guid.Empty, "Select resource"));
+                                            foreach (var product in _products)
+                                            {
+                                                selectOptions2.Add(AppSelectOption.From(product.Id, product.Name));
+                                            }
+                                        }
+                                        <AppSelect TValue="Guid" class="@InvoiceFieldClass" Value="@item.SelectedProductId" ValueChanged="@(v => OnProductChanged(item, v))" ValueExpression="@(() => item.SelectedProductId)" Disabled="@_isSaving" Options="@selectOptions2" Searchable SearchPlaceholder="Search materials" />
+                                    </label>
+                                    @if (item.SelectedProductVariants?.Any() == true)
+                                    {
+                                        <label class="grid min-w-0 gap-1 text-sm font-medium">
+                                            Variant
+                                            @{
+                                                var selectOptions3 = new List<AppSelectOption>();
+                                                selectOptions3.Add(AppSelectOption.From(Guid.Empty, "Select variant"));
+                                                foreach (var variant in item.SelectedProductVariants)
+                                                {
+                                                    selectOptions3.Add(AppSelectOption.From(variant.Id, (variant.Size == variant.Thickness ? variant.Size : $"{variant.Size} {variant.Thickness}")));
+                                                }
+                                            }
+                                            <AppSelect TValue="Guid" class="@InvoiceFieldClass" Value="@item.VariantId" ValueChanged="@(v => OnVariantChanged(item, v))" ValueExpression="@(() => item.VariantId)" Disabled="@_isSaving" Options="@selectOptions3" Searchable SearchPlaceholder="Search variants" />
+                                        </label>
+                                    }
+                                    <label class="grid min-w-0 gap-1 text-sm font-medium">
+                                        @if (item.RateOn == VikashERP.SharedKernel.Enums.RateOn.Pcs)
+                                        {
+                                            <span>Quantity (PCS)</span>
+                                            <InputNumber TValue="int" class="@InvoiceFieldClass" step="1" Value="@item.QtyPcs"
+                                                         ValueChanged="@(v => OnQtyChanged(item, v))" ValueExpression="@(() => item.QtyPcs)"
+                                                         disabled="@_isSaving" />
+                                        }
+                                        else
+                                        {
+                                            <span>Weight (KG)</span>
+                                            <InputNumber TValue="decimal" class="@InvoiceFieldClass" step="any" Value="@item.WeightKg"
+                                                         ValueChanged="@(v => OnWeightChanged(item, v))" ValueExpression="@(() => item.WeightKg)"
+                                                         disabled="@_isSaving" />
+                                        }
+                                    </label>
+                                    <label class="grid min-w-0 gap-1 text-sm font-medium">
+                                        Rate (₹)
+                                        <InputNumber TValue="decimal" class="@InvoiceFieldClass" step="any" Value="@item.Rate"
+                                                     ValueChanged="@(v => OnRateChanged(item, v))" ValueExpression="@(() => item.Rate)"
+                                                     disabled="@_isSaving" />
+                                    </label>
+                                </div>
+                                <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+                                    <output class="text-sm font-semibold tabular-nums" aria-live="polite">Line total: ₹@item.TotalPrice.ToString("N2")</output>
+                                    <AppButton Secondary Disabled="@_isSaving" OnClick="@(() => RemoveItem(item))"
+                                               aria-label="@($"Remove line {lineNo}")"><AppIcon Name="trash" /> Remove</AppButton>
+                                </div>
+                            </fieldset>
+                        }
+
+                        @if (_model.Items.Count == 0)
+                        {
+                            <p class="mb-3 text-sm text-muted">No invoice lines yet.</p>
+                        }
+                        <AppButton Secondary Disabled="@_isSaving" OnClick="AddItem"><AppIcon Name="plus" /> Insert line</AppButton>
+                    </section>
+
+                    <section class="mb-4 min-w-0 rounded-lg border border-line bg-surface p-4 text-ink" aria-labelledby="invoice-logistics-heading">
+                        <h2 id="invoice-logistics-heading" class="mb-3 font-semibold">Operational Logistics</h2>
+                        <div class="grid gap-3 sm:grid-cols-2">
+                            <label class="grid min-w-0 gap-1 text-sm font-medium">
+                                Bhada (₹)
+                                <InputNumber class="@InvoiceFieldClass" step="any" @bind-Value="_model.FreightCharge"
+                                             @bind-Value:after="CalculateTotals" disabled="@_isSaving" />
+                            </label>
+                            <label class="grid min-w-0 gap-1 text-sm font-medium">
+                                GSTIN / Remarks
+                                <InputText class="@InvoiceFieldClass" @bind-Value="_model.Remarks" disabled="@_isSaving" />
+                            </label>
+                        </div>
+                    </section>
+
+                    </div>
+
+                    <aside class="min-w-0 self-start overflow-hidden rounded-md border border-line bg-surface text-ink xl:sticky xl:top-4" aria-labelledby="invoice-summary">
+                        <div class="p-4">
+                            <h2 id="invoice-summary" class="text-base font-semibold">Invoice summary</h2>
+                            <dl class="mt-3 grid gap-2 text-sm tabular-nums">
+                                <div class="flex justify-between gap-3"><dt class="text-muted">Material subtotal</dt><dd class="m-0 text-right">₹@_model.Subtotal.ToString("N2")</dd></div>
+                                <div class="flex justify-between gap-3"><dt class="text-muted">Freight (Bhada)</dt><dd class="m-0 text-right">₹@_model.FreightCharge.ToString("N2")</dd></div>
+                                <div class="flex justify-between gap-3"><dt class="text-muted">Loading</dt><dd class="m-0 text-right">₹@_model.LoadingCharge.ToString("N2")</dd></div>
+                                @if (_isGstApplied)
+                                {
+                                    <div class="flex justify-between gap-3"><dt class="text-muted">CGST (9%)</dt><dd class="m-0 text-right">₹@_model.CgstAmount.ToString("N2")</dd></div>
+                                    <div class="flex justify-between gap-3"><dt class="text-muted">SGST (9%)</dt><dd class="m-0 text-right">₹@_model.SgstAmount.ToString("N2")</dd></div>
+                                }
+                                <div class="flex justify-between gap-3"><dt class="text-muted">Rounding</dt><dd class="m-0 text-right">₹@_model.RoundingAmount.ToString("N2")</dd></div>
+                                <div class="mt-1 flex items-baseline justify-between gap-3 border-t border-line pt-3">
+                                    <dt class="font-semibold">Invoice total</dt>
+                                    <dd class="m-0 text-right text-2xl font-semibold" data-invoice-total>₹@_model.TotalAmount.ToString("N2")</dd>
+                                </div>
+                            </dl>
+                        </div>
+
+                    <!-- COLLECTION BREAKDOWN -->
+                    <div class="border-t border-line p-4">
+                        <h3 class="mb-3 text-sm font-semibold">Payment received</h3>
+
+                        <div class="grid gap-3 sm:grid-cols-2">
+                            <div class="grid gap-1">
+                                <label for="sales-cash-payment" class="text-sm font-medium text-ink">Cash payment (नकद)</label>
+                                <InputNumber id="sales-cash-payment" class="@CollectionInputClass" step="any"
+                                             @bind-Value="_cashPayment" @bind-Value:after="UpdateModelPaymentInfo" disabled="@_isSaving" />
+                                <ValidationMessage For="@(() => _cashPayment)" />
+                            </div>
+                            <div class="grid gap-1">
+                                <label for="sales-bank-payment" class="text-sm font-medium text-ink">A/C payment (उधार)</label>
+                                <InputNumber id="sales-bank-payment" class="@CollectionInputClass" step="any"
+                                             @bind-Value="_acPayment" @bind-Value:after="UpdateModelPaymentInfo" disabled="@_isSaving" />
+                                <ValidationMessage For="@(() => _acPayment)" />
+                            </div>
+                        </div>
+                        <div class="mt-3 flex flex-wrap items-center gap-2">
+                            <AppButton Secondary Disabled="@_isSaving" OnClick="SetFullCash">Full cash</AppButton>
+                            <AppButton Secondary Disabled="@_isSaving" OnClick="SetFullAC">Full A/C</AppButton>
+                            <output for="sales-cash-payment sales-bank-payment" aria-live="polite"
+                                    class="ms-auto basis-full border-t border-line pt-2 text-sm font-semibold tabular-nums text-ink">
+                                Balance due: ₹@_model.DueAmount.ToString("N2")
+                            </output>
+                        </div>
+
+                        <div class="mt-3">
+                            <button type="button" class="rounded py-1 text-sm font-medium text-link hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+                                    aria-expanded="@(_showUpi ? "true" : "false")" @onclick="@(() => _showUpi = !_showUpi)">
+                                @(_showUpi ? "Hide UPI QR" : "Show UPI QR")
+                            </button>
+                            @if (_showUpi)
+                            {
+                                <div class="mt-2 grid justify-items-start gap-1 text-sm">
+                                    <img src="@GetQrCodeUrl()" alt="UPI payment QR" class="size-[150px] rounded border border-line" />
+                                    <div class="break-all font-medium">risham123sharma@ybl</div>
+                                    <div class="text-muted">Rishabh Kumar Sharma</div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-end gap-2 border-t border-line bg-canvas p-4">
+                        <AppButton Secondary Disabled="@_isSaving" OnClick="SaveAsDraftAsync">Save draft</AppButton>
+                        <AppButton Type="submit" Loading="@_isSaving">Approve invoice</AppButton>
+                    </div>
+                </aside>
+            </div>
+        </EditForm>
+
+        <section class="mt-5 min-w-0 rounded-md border border-line bg-surface text-ink" aria-labelledby="draft-queue-title">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-line p-4">
+                <h2 id="draft-queue-title" class="font-semibold">Pending drafts <span class="ml-2 text-sm font-normal tabular-nums text-muted">@_drafts.Count</span></h2>
+                <AppButton Secondary Loading="@_refreshingDrafts" Disabled="@_isSaving" OnClick="RefreshDraftsAsync">Refresh drafts</AppButton>
+            </div>
+            @if (!_drafts.Any())
+            {
+                <p class="m-0 p-4 text-sm text-muted">No pending drafts.</p>
+            }
+            else
+            {
+                <div class="overflow-x-auto" role="region" aria-label="Draft invoice table scroll area" tabindex="0">
+                    <table aria-label="Pending drafts" class="erp-table w-full min-w-[32rem] text-left text-sm tabular-nums">
+                        <thead class="border-b border-line bg-canvas text-muted">
+                            <tr><th scope="col" class="px-4 py-2">Invoice no.</th><th scope="col" class="px-4 py-2">Customer</th><th scope="col" class="px-4 py-2">Date</th><th scope="col" class="px-4 py-2 text-right">Total</th><th scope="col" class="px-4 py-2 text-right">Actions</th></tr>
+                        </thead>
+                        <tbody class="divide-y divide-line">
+                            @foreach (var draft in _drafts)
+                            {
+                                <tr @key="draft.Id">
+                                    <td class="px-4 py-2 font-semibold">@draft.InvoiceNumber</td>
+                                    <td class="px-4 py-2">@draft.CustomerName</td>
+                                    <td class="whitespace-nowrap px-4 py-2">@TimezoneService.FormatDate(draft.InvoiceDate)</td>
+                                    <td class="whitespace-nowrap px-4 py-2 text-right">₹@draft.TotalAmount.ToString("N2")</td>
+                                    <td class="whitespace-nowrap px-4 py-2 text-right">
+                                        <button type="button" class="min-h-9 rounded px-1.5 text-sm font-semibold text-link hover:underline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60"
+                                                disabled="@_isSaving" aria-label="@($"Edit {draft.InvoiceNumber}")" @onclick="@(() => LoadQueuedDraftAsync(draft.Id))">Edit</button>
+                                        <a class="inline-flex min-h-9 items-center rounded px-1.5 font-medium text-link hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+                                           href="@($"/sales/print/{draft.Id}")" aria-label="@($"View or print {draft.InvoiceNumber}")">View / print</a>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    }
+</div>
+
+<AppModal Open="@(_duesDecision is not null)" Title="Pending Dues Action" OnClose="@(() => ChooseDuesAction(null))">
+    <p class="text-sm text-ink">This bill has a pending due of ₹@_model.DueAmount.ToString("N0"). Register it in the account (Udhaar), write it off (Maaf/Discount), or return to enter a payment.</p>
+    <div class="mt-4 flex flex-wrap justify-end gap-2">
+        <AppButton Secondary OnClick="@(() => ChooseDuesAction(null))">Cancel / Enter Payment</AppButton>
+        <AppButton Secondary OnClick="@(() => ChooseDuesAction(false))">Write it off (Maaf)</AppButton>
+        <AppButton OnClick="@(() => ChooseDuesAction(true))">Register in Account</AppButton>
+    </div>
+</AppModal>
+
+@code {
+    private const string CollectionInputClass = "w-full rounded-md border border-line bg-surface px-3 py-2 text-sm tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-primary";
+    private TaskCompletionSource<bool?>? _duesDecision;
+
+    private async Task<bool?> AskDuesActionAsync()
+    {
+        var decision = new TaskCompletionSource<bool?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _duesDecision = decision;
+        await InvokeAsync(StateHasChanged);
+        return await decision.Task;
+    }
+
+    private void ChooseDuesAction(bool? choice)
+    {
+        var decision = _duesDecision;
+        _duesDecision = null;
+        decision?.TrySetResult(choice);
+    }
+
+    public void Dispose() => ChooseDuesAction(null);
+
+    [SupplyParameterFromQuery(Name = "draftId")]
+    public Guid? DraftId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "type")]
+    public string? Type { get; set; }
+
+    private CreateInvoiceModel _model = new();
+    private DateTime? _invoiceDate = DateTime.Today;
+    private List<CustomerListDto> _customers = new();
+    private CustomerListDto? _selectedCustomer;
+    private List<ProductListDto> _products = new();
+    private List<InvoiceListDto> _drafts = new();
+    private bool _isLoadingData = true;
+    private bool _refreshingDrafts;
+    private bool _showUpi;
+
+    private async Task RefreshDraftsAsync()
+    {
+        if (_refreshingDrafts) return;
+        _refreshingDrafts = true;
+        try
+        {
+            var invoices = await SalesService.GetInvoicesAsync();
+            _drafts = invoices.Where(i => i.Status == VikashERP.SharedKernel.Enums.SalesInvoiceStatus.Draft).ToList();
+        }
+        catch (Exception error) when (error is HttpRequestException or System.Text.Json.JsonException)
+        {
+            Snackbar.Error("Could not refresh drafts. Try again.");
+        }
+        finally
+        {
+            _refreshingDrafts = false;
+        }
+    }
+
+    private void LoadQueuedDraftAsync(Guid id) => NavManager.NavigateTo($"/sales/create?draftId={id}", forceLoad: true);
+    private bool _isSaving = false;
+    private bool _isGstApplied = false;
+    private const string InvoiceFieldClass = "w-full min-w-0 rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60";
+    private static string CustomerOptionLabel(CustomerListDto customer)
+    {
+        var name = $"{customer.FirstName} {customer.LastName}".Trim();
+        return string.IsNullOrWhiteSpace(customer.CompanyName) ? name
+            : string.IsNullOrWhiteSpace(name) || string.Equals(customer.CompanyName.Trim(), name, StringComparison.OrdinalIgnoreCase)
+                ? customer.CompanyName
+                : $"{customer.CompanyName} ({name})";
+    }
+
+    private void OpenRetailInvoice() => NavManager.NavigateTo("/sales/create?type=retail", forceLoad: true);
+    private void OpenNewInvoice() => NavManager.NavigateTo("/sales/create", forceLoad: true);
+    
+    // Khudra Details
+    private string _khudraName = string.Empty;
+    private string _khudraPhone = string.Empty;
+    private string _khudraGstin = string.Empty;
+    private string _khudraAddress = string.Empty;
+    private bool _showAdvancedKhudra = false;
+    
+    private Guid? _editingDraftId = null;
+    private decimal _cashPayment = 0;
+    private decimal _acPayment = 0;
+
+    private void OpenCustomerProfiles()
+    {
+        NavManager.NavigateTo("/customers");
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _isLoadingData = true;
+        try
+        {
+            _customers = await CustomerService.GetCustomersAsync();
+            _products = await ProductService.GetProductsAsync();
+            var all = await SalesService.GetInvoicesAsync();
+            _drafts = all.Where(i => i.Status == VikashERP.SharedKernel.Enums.SalesInvoiceStatus.Draft).ToList();
+            if (!_model.Items.Any()) AddItem();
+
+            if (DraftId.HasValue && DraftId.Value != Guid.Empty)
+                await LoadDraftAsync(DraftId.Value);
+            else if (Type == "retail")
+            {
+                var cash = _customers.FirstOrDefault(c =>
+                    c.FirstName.Contains("Cash", StringComparison.OrdinalIgnoreCase) ||
+                    c.CompanyName?.Contains("CASH", StringComparison.OrdinalIgnoreCase) == true ||
+                    c.CompanyName?.Contains("KHUDRA", StringComparison.OrdinalIgnoreCase) == true);
+                
+                if (cash == null)
+                {
+                    // Create the default generic cash customer automatically
+                    cash = await CustomerService.CreateCustomerAsync(new CreateCustomerDto
+                    {
+                        FirstName = "Cash",
+                        LastName = "Customer",
+                        Phone = "0000000000",
+                        CompanyName = "CASH / KHUDRA",
+                        DefaultPaymentMode = "Cash"
+                    });
+                    
+                    if (cash != null)
+                    {
+                        _customers.Add(cash);
+                    }
+                }
+
+                if (cash != null) OnCustomerChanged(cash.Id);
+            }
+        }
+        finally { _isLoadingData = false; }
+    }
+
+    private void OnCustomerChanged(Guid id)
+    {
+        _model.CustomerId = id;
+        _selectedCustomer = _customers.FirstOrDefault(c => c.Id == id);
+        if (_selectedCustomer != null) 
+        { 
+            _model.FreightCharge = _selectedCustomer.DefaultFreightRate; 
+            
+            bool isKhudra = _selectedCustomer.FirstName.Contains("Cash", StringComparison.OrdinalIgnoreCase) ||
+                 _selectedCustomer.CompanyName?.Contains("CASH", StringComparison.OrdinalIgnoreCase) == true ||
+                 _selectedCustomer.CompanyName?.Contains("KHUDRA", StringComparison.OrdinalIgnoreCase) == true;
+                 
+            if (isKhudra)
+            {
+                if (string.IsNullOrWhiteSpace(_khudraName)) _khudraName = "KHUDRA Customer";
+                if (string.IsNullOrWhiteSpace(_khudraPhone)) _khudraPhone = "1234567891";
+            }
+            
+            CalculateTotals(); 
+        }
+    }
+
+    private void AddItem() => _model.Items.Add(new CreateInvoiceItemModel());
+    private void RemoveItem(CreateInvoiceItemModel item) { _model.Items.Remove(item); CalculateTotals(); }
+
+    private async Task OnProductChanged(CreateInvoiceItemModel item, Guid pid)
+    {
+        item.SelectedProductId = pid; item.VariantId = Guid.Empty;
+        item.SelectedVariant = null; item.SelectedProductVariants = null;
+        if (pid != Guid.Empty)
+        {
+            var p = await ProductService.GetProductByIdAsync(pid);
+            if (p != null && item.SelectedProductId == pid && _model.Items.Contains(item))
+            {
+                item.SelectedProductVariants = p.Variants;
+                item.RateOn = p.SellingUnit;
+            }
+        }
+    }
+
+    private void OnVariantChanged(CreateInvoiceItemModel item, Guid vid)
+    {
+        item.VariantId = vid;
+        var v = item.SelectedProductVariants?.FirstOrDefault(x => x.Id == vid);
+        if (v != null) { item.SelectedVariant = v; item.VariantName = v.Size == v.Thickness ? v.Size : $"{v.Size} {v.Thickness}"; item.Rate = v.LastPurchaseRate * (1 + v.DefaultMargin / 100m); CalculateItemTotal(item); }
+    }
+
+    private void OnWeightChanged(CreateInvoiceItemModel i, decimal w) { i.WeightKg = w; CalculateItemTotal(i); }
+    private void OnQtyChanged(CreateInvoiceItemModel i, int q) { i.QtyPcs = q; CalculateItemTotal(i); }
+    private void OnRateChanged(CreateInvoiceItemModel i, decimal r) { i.Rate = r; CalculateItemTotal(i); }
+
+    private void CalculateItemTotal(CreateInvoiceItemModel item)
+    {
+        item.TotalPrice = item.RateOn == VikashERP.SharedKernel.Enums.RateOn.Pcs
+            ? item.QtyPcs * item.Rate : item.WeightKg * item.Rate;
+        CalculateTotals();
+    }
+
+    private void CalculateTotals()
+    {
+        _model.Subtotal = _model.Items.Sum(i => i.TotalPrice);
+        decimal kg = _model.Items.Sum(i => i.WeightKg);
+        _model.LoadingCharge = Math.Round(kg / 100m * 25m, 2);
+        var taxable = _model.Subtotal + _model.FreightCharge + _model.LoadingCharge;
+        if (_isGstApplied) { _model.CgstAmount = Math.Round(taxable * .09m, 2); _model.SgstAmount = Math.Round(taxable * .09m, 2); }
+        else { _model.CgstAmount = 0; _model.SgstAmount = 0; }
+        var pre = taxable + _model.CgstAmount + _model.SgstAmount;
+        _model.TotalAmount = Math.Round(pre, 0);
+        _model.RoundingAmount = Math.Round(_model.TotalAmount - pre, 2);
+        UpdateModelPaymentInfo();
+    }
+
+    private void SetFullCash() { _cashPayment = _model.TotalAmount; _acPayment = 0; UpdateModelPaymentInfo(); }
+    private void SetFullAC() { _cashPayment = 0; _acPayment = _model.TotalAmount; UpdateModelPaymentInfo(); }
+
+    private void UpdateModelPaymentInfo()
+    {
+        var paid = _cashPayment + _acPayment;
+        _model.DueAmount = paid > _model.TotalAmount ? 0 : _model.TotalAmount - paid;
+        _model.PaidAmount = paid;
+        _model.PaymentMode = _cashPayment > 0 && _acPayment == 0 ? "Cash"
+                           : _acPayment > 0 && _cashPayment == 0 ? "A/C"
+                           : _cashPayment > 0 && _acPayment > 0 ? "Partial" : "Udhaar";
+    }
+
+    private async Task SaveInvoiceAsync() => await ProcessSaveAsync(VikashERP.SharedKernel.Enums.SalesInvoiceStatus.Approved);
+    private async Task SaveAsDraftAsync() => await ProcessSaveAsync(VikashERP.SharedKernel.Enums.SalesInvoiceStatus.Draft);
+
+    private async Task ProcessSaveAsync(VikashERP.SharedKernel.Enums.SalesInvoiceStatus status)
+    {
+        if (_isSaving) return;
+        if (_model.CustomerId == Guid.Empty)
+        { Snackbar.Warning("Please select a Customer / Shop."); return; }
+        if (_invoiceDate.HasValue && _invoiceDate.Value.Date < DateTime.Today)
+        { Snackbar.Warning("Back-dated invoices are not allowed."); return; }
+        if (!_model.Items.Any() || _model.Items.All(i => i.SelectedProductId == Guid.Empty))
+        { Snackbar.Warning("Trade ledger cannot be empty."); return; }
+
+        _isSaving = true;
+        try
+        {
+            bool isKhudra = _selectedCustomer != null &&
+                (_selectedCustomer.FirstName.Contains("Cash", StringComparison.OrdinalIgnoreCase) ||
+                 _selectedCustomer.CompanyName?.Contains("CASH", StringComparison.OrdinalIgnoreCase) == true ||
+                 _selectedCustomer.CompanyName?.Contains("KHUDRA", StringComparison.OrdinalIgnoreCase) == true);
+                 
+            if (isKhudra && string.IsNullOrWhiteSpace(_khudraName))
+            {
+                Snackbar.Warning("Walk-in Customer Name is required.");
+                _isSaving = false;
+                return;
+            }
+
+            if (_model.DueAmount > 0)
+            {
+                var result = await AskDuesActionAsync();
+                    
+                if (result == null) 
+                {
+                    _isSaving = false;
+                    return;
+                }
+
+                if (result == false)
+                {
+                    // Write off
+                    _model.RoundingAmount -= _model.DueAmount;
+                    _model.TotalAmount -= _model.DueAmount;
+                    _model.DueAmount = 0;
+                }
+                else if (result == true && isKhudra)
+                {
+                    // Register Khudra
+                    if (_khudraName.Trim().Equals("KHUDRA Customer", StringComparison.OrdinalIgnoreCase))
+                    {
+                        Snackbar.Warning("Cannot register credit for generic 'KHUDRA Customer'. Please enter the real name.");
+                        _isSaving = false;
+                        return;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(_khudraPhone) || _khudraPhone.Trim() == "1234567891")
+                    {
+                        Snackbar.Warning("A valid Mobile Number is mandatory when allowing credit for a retail customer.");
+                        _isSaving = false;
+                        return;
+                    }
+
+                    var nc = await CustomerService.CreateCustomerAsync(new CreateCustomerDto
+                    { 
+                        FirstName = _khudraName.Trim(), 
+                        LastName = " (Retail)", 
+                        Phone = _khudraPhone.Trim(),
+                        Address = _khudraAddress?.Trim(),
+                        Gstin = _khudraGstin?.Trim(),
+                        DefaultPaymentMode = "Cash" 
+                    });
+                    if (nc != null) { _model.CustomerId = nc.Id; _khudraName = string.Empty; }
+                }
+            }
+
+            // Append details to remarks if it was Khudra and NO profile was created
+            if (isKhudra && !string.IsNullOrWhiteSpace(_khudraName))
+            {
+                string retailDetails = $"Retail: {_khudraName}";
+                if (!string.IsNullOrWhiteSpace(_khudraPhone)) retailDetails += $", Ph: {_khudraPhone}";
+                if (!string.IsNullOrWhiteSpace(_khudraGstin)) retailDetails += $", GST: {_khudraGstin}";
+                if (!string.IsNullOrWhiteSpace(_khudraAddress)) retailDetails += $", Addr: {_khudraAddress}";
+                
+                if (string.IsNullOrWhiteSpace(_model.Remarks))
+                    _model.Remarks = retailDetails;
+                else
+                    _model.Remarks = retailDetails + " | " + _model.Remarks;
+            }
+
+            var selectedDate = _invoiceDate ?? DateTime.UtcNow.Date;
+            _model.InvoiceDate = _invoiceDate.HasValue 
+                ? TimezoneService.ToUtcDate(_invoiceDate.Value)
+                : DateTime.UtcNow.Date;
+            _model.CashAmount = _cashPayment;
+            _model.BankAmount = _acPayment;
+
+            Guid id = _editingDraftId.HasValue
+                ? await SalesService.UpdateInvoiceAsync(_editingDraftId.Value, _model)
+                : await SalesService.CreateInvoiceAsync(_model);
+
+            if (status == VikashERP.SharedKernel.Enums.SalesInvoiceStatus.Approved)
+            {
+                if (await SalesService.ApproveInvoiceAsync(id))
+                    Snackbar.Success("Transaction committed!");
+                else
+                    Snackbar.Error("The draft was saved, but approval could not be confirmed. Check its status in Sales Invoices.");
+            }
+            else
+            {
+                Snackbar.Info("Saved as draft.");
+            }
+
+            NavManager.NavigateTo("/sales");
+        }
+        catch (Exception ex) { Snackbar.Error($"Error: {ex.Message}"); }
+        finally { _isSaving = false; }
+    }
+
+    private string GetQrCodeUrl()
+    {
+        decimal amt = _model.DueAmount > 0 ? _model.DueAmount : _model.TotalAmount;
+        string upi = "upi://pay?pa=risham123sharma@ybl&pn=Rishabh%20Kumar%20Sharma&cu=INR";
+        if (amt > 0) upi += $"&am={amt}";
+        return $"https://api.qrserver.com/v1/create-qr-code/?size=150x150&data={Uri.EscapeDataString(upi)}";
+    }
+
+    private async Task LoadDraftAsync(Guid id)
+    {
+        _isLoadingData = true;
+        try
+        {
+            var d = await SalesService.GetInvoiceByIdAsync(id);
+            if (d != null)
+            {
+                _editingDraftId = id;
+                _model = new CreateInvoiceModel
+                {
+                    CustomerId = d.CustomerId,
+                    CustomerName = d.CustomerName,
+                    Subtotal = d.Subtotal,
+                    FreightCharge = d.FreightCharge,
+                    LoadingCharge = d.LoadingCharge,
+                    CgstAmount = d.CgstAmount,
+                    SgstAmount = d.SgstAmount,
+                    IgstAmount = d.IgstAmount,
+                    RoundingAmount = d.RoundingAmount,
+                    TotalAmount = d.TotalAmount,
+                    PaidAmount = d.PaidAmount,
+                    CashAmount = d.CashAmount,
+                    BankAmount = d.BankAmount,
+                    DueAmount = d.DueAmount,
+                    PaymentMode = d.PaymentMode,
+                    VehicleNumber = d.VehicleNumber,
+                    Remarks = d.Remarks,
+                    Items = new()
+                };
+                foreach (var i in d.Items)
+                {
+                    var pd = await ProductService.GetProductByIdAsync(i.ProductId);
+                    _model.Items.Add(new CreateInvoiceItemModel
+                    {
+                        VariantId = i.VariantId,
+                        VariantName = i.VariantName,
+                        QtyPcs = i.QtyPcs,
+                        WeightKg = i.WeightKg,
+                        Rate = i.Rate,
+                        RateOn = Enum.TryParse<VikashERP.SharedKernel.Enums.RateOn>(i.RateOn, out var ro) ? ro : VikashERP.SharedKernel.Enums.RateOn.Kg,
+                        CgstRate = i.CgstRate,
+                        SgstRate = i.SgstRate,
+                        TotalPrice = i.TotalPrice,
+                        SelectedProductId = i.ProductId,
+                        SelectedProductVariants = pd?.Variants,
+                        SelectedVariant = pd?.Variants?.FirstOrDefault(v => v.Id == i.VariantId)
+                    });
+                }
+                _selectedCustomer = _customers.FirstOrDefault(c => c.Id == d.CustomerId);
+                _invoiceDate = d.InvoiceDate; _cashPayment = d.CashAmount; _acPayment = d.BankAmount;
+                _isGstApplied = d.CgstAmount > 0;
+                Snackbar.Success("Draft loaded.");
+            }
+        }
+        catch (Exception ex) { Snackbar.Error($"Error: {ex.Message}"); }
+        finally { _isLoadingData = false; }
+    }
+}

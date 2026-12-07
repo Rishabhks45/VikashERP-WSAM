@@ -1,0 +1,16 @@
+<fieldset class="grid min-w-0 grid-cols-2 gap-2">
+    <legend class="sr-only">@Label</legend>
+    <AppDatePicker TValue="DateTime?" Label="From date" Value="@Value.Start"
+                   ValueChanged="SetStart" ValueExpression="@(() => Value.Start)" MaxDate="@Value.End" />
+    <AppDatePicker TValue="DateTime?" Label="To date" Value="@Value.End"
+                   ValueChanged="SetEnd" ValueExpression="@(() => Value.End)" MinDate="@Value.Start" />
+</fieldset>
+
+@code {
+    [Parameter] public string Label { get; set; } = "Date range";
+    [Parameter, EditorRequired] public AppDateRange Value { get; set; } = new(null, null);
+    [Parameter] public EventCallback<AppDateRange> ValueChanged { get; set; }
+
+    private Task SetStart(DateTime? value) => ValueChanged.InvokeAsync(Value with { Start = value });
+    private Task SetEnd(DateTime? value) => ValueChanged.InvokeAsync(Value with { End = value });
+}

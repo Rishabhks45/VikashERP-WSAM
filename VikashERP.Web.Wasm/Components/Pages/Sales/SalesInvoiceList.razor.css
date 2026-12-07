@@ -1,0 +1,29 @@
+.sales-register a.sales-new { color: #fff; }
+.sales-metrics > div { border-bottom: 1px solid var(--erp-line); }
+.sales-metrics > div:nth-child(odd) { border-right: 1px solid var(--erp-line); }
+.sales-metrics > div:nth-last-child(-n+2) { border-bottom: 0; }
+.sales-status > button {
+    min-height: 2.5rem;
+    padding: 0 .125rem;
+    border-bottom: 2px solid transparent;
+    color: var(--erp-muted);
+    font-size: .875rem;
+    font-weight: 500;
+}
+.sales-status > button[aria-pressed="true"] {
+    color: var(--erp-link);
+    border-color: var(--color-primary);
+    font-weight: 600;
+}
+.sales-status > button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.sales-register ::deep table thead { border-bottom: 1px solid var(--erp-line); }
+.sales-register ::deep table th { white-space: nowrap; }
+.sales-register ::deep table tbody td:nth-child(2) { font-weight: 600; }
+.sales-register ::deep table tbody td:nth-child(4) { font-weight: 600; white-space: nowrap; }
+@media (min-width: 40rem) {
+    .sales-metrics > div { border-bottom: 0; }
+    .sales-metrics > div:not(:last-child) { border-right: 1px solid var(--erp-line); }
+}
+
+.sales-register ::deep .sales-status-value { display: inline-flex; gap: .375rem; align-items: center; white-space: nowrap; }
+.sales-register ::deep .sales-status-value::before { content: ""; width: .425rem; height: .425rem; border-radius: 50%; background: currentColor; }

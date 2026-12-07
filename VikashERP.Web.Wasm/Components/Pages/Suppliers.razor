@@ -1,0 +1,270 @@
+@page "/suppliers"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using VikashERP.Web.Wasm.Models
+@using VikashERP.Web.Wasm.Models.Forms
+@using VikashERP.Web.Wasm.Services.Interfaces
+@using Blazored.FluentValidation
+@inject ISupplierWebService SupplierService
+@inject INotificationService Snackbar
+
+<PageTitle>Supplier Management</PageTitle>
+
+<header class="erp-page-heading erp-heading-spaced flex flex-wrap items-start justify-between gap-3">
+    <div>
+        <h1 class="text-xl font-semibold text-ink">Supplier Management</h1>
+        <p class="mt-1 text-sm text-muted">Manage suppliers, contact details and ledger balances.</p>
+    </div>
+    <AppButton OnClick="OpenAddSupplierDialog"><AppIcon Name="plus" Size="16" /> Add Supplier</AppButton>
+</header>
+
+<div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <StatCard Label="Total Suppliers" Value="@_suppliers.Count.ToString()" Hint="Active contacts" />
+    <StatCard Label="Total Payables (Cr)" Value="@($"₹{TotalPayables:N2}")" Hint="Our total debt" />
+    <StatCard Label="Total Receivables (Dr)" Value="@($"₹{TotalReceivables:N2}")" Hint="Advances paid" />
+    <StatCard Label="Net Position" Value="@NetPositionFormatted" Hint="Net payables" />
+</div>
+
+<AppTable TItem="SupplierListDto" Items="_suppliers" Columns="TableColumns" Label="Suppliers"
+          SearchLabel="Search suppliers" EmptyMessage="No matching suppliers." Loading="_isLoading" OnRefresh="LoadDataAsync">
+    <Actions Context="item">
+        <AppButton Secondary aria-label="@($"Edit {item.Name}")" OnClick="() => OpenEditSupplierDialog(item)">Edit</AppButton>
+        <AppButton Secondary aria-label="@($"Delete {item.Name}")" OnClick="() => _pendingDelete = item">Delete</AppButton>
+    </Actions>
+</AppTable>
+
+<AppModal Open="_dialogVisible" Busy="_isSaving" Title="@(_supplierModel.IsNewSupplier ? "New Supplier" : "Edit Supplier")" OnClose="CloseDialog">
+    <EditForm Model="_supplierModel" OnValidSubmit="SaveSupplierAsync" novalidate>
+        <FluentValidationValidator />
+        <div class="grid gap-3 sm:grid-cols-2">
+            <div>
+                <label class="grid gap-1 text-sm font-medium text-ink">Supplier Name
+                    <InputText @bind-Value="_supplierModel.Name" aria-label="Supplier Name" class="@FormField" />
+                </label>
+                <ValidationMessage For="@(() => _supplierModel.Name)" />
+            </div>
+            <div>
+                <label class="grid gap-1 text-sm font-medium text-ink">Company Name
+                    <InputText @bind-Value="_supplierModel.CompanyName" aria-label="Company Name" class="@FormField" />
+                </label>
+                <ValidationMessage For="@(() => _supplierModel.CompanyName)" />
+            </div>
+            <div>
+                <label class="grid gap-1 text-sm font-medium text-ink">Phone
+                    <InputText @bind-Value="_supplierModel.Phone" aria-label="Phone" class="@FormField" type="tel" />
+                </label>
+                <ValidationMessage For="@(() => _supplierModel.Phone)" />
+            </div>
+            <div>
+                <label class="grid gap-1 text-sm font-medium text-ink">GSTIN
+                    <InputText @bind-Value="_supplierModel.Gstin" aria-label="GSTIN" class="@FormField" />
+                </label>
+                <ValidationMessage For="@(() => _supplierModel.Gstin)" />
+            </div>
+            <div>
+                <label class="grid gap-1 text-sm font-medium text-ink">Address
+                    <InputTextArea @bind-Value="_supplierModel.Address" aria-label="Address" class="@FormField" rows="3" />
+                </label>
+                <ValidationMessage For="@(() => _supplierModel.Address)" />
+            </div>
+            @if (_supplierModel.IsNewSupplier)
+            {
+            <div>
+                <label class="grid gap-1 text-sm font-medium text-ink">Opening Balance
+                    <InputNumber @bind-Value="_supplierModel.OpeningBalance" aria-label="Opening Balance" class="@FormField" step="any" />
+                </label>
+            </div>
+                <p class="text-xs text-muted sm:col-span-2">Use a negative amount for debit and a positive amount for credit.</p>
+            }
+        </div>
+        <div class="mt-5 flex flex-wrap justify-end gap-2">
+            <AppButton Secondary Disabled="_isSaving" OnClick="CloseDialog">Cancel</AppButton>
+            <AppButton Type="submit" Loading="_isSaving">Save Supplier</AppButton>
+        </div>
+    </EditForm>
+</AppModal>
+
+<ConfirmationModal IsVisible="@(_pendingDelete is not null)" Title="Delete Supplier"
+                   Message="@($"Are you sure you want to delete '{_pendingDelete?.Name}'?")"
+                   ConfirmButtonText="Delete Supplier" IsProcessing="_isDeleting"
+                   OnConfirm="DeleteConfirmedAsync" OnCancel="CancelDelete" />
+
+@code {
+    private List<SupplierListDto> _suppliers = new();
+    private bool _isLoading = true;
+    private bool _isSaving = false;
+
+    private decimal TotalPayables => _suppliers.Where(s => s.CurrentBalance > 0).Sum(s => s.CurrentBalance);
+    private decimal TotalReceivables => _suppliers.Where(s => s.CurrentBalance < 0).Sum(s => Math.Abs(s.CurrentBalance));
+    
+    private string NetPositionFormatted
+    {
+        get
+        {
+            var net = _suppliers.Sum(s => s.CurrentBalance);
+            if (net == 0) return "₹0.00";
+            return net > 0 ? $"₹{net:N2} (Cr)" : $"₹{Math.Abs(net):N2} (Dr)";
+        }
+    }
+    
+    private bool _dialogVisible = false;
+    private SupplierFormModel _supplierModel = new();
+    private Guid? _editingSupplierId = null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDataAsync();
+    }
+
+    private async Task LoadDataAsync()
+    {
+        _isLoading = true;
+        try
+        {
+            _suppliers = await SupplierService.GetSuppliersAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Error($"Error loading suppliers: {ex.Message}");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void OpenAddSupplierDialog()
+    {
+        _supplierModel = new SupplierFormModel { IsNewSupplier = true };
+        _editingSupplierId = null;
+        _dialogVisible = true;
+    }
+
+    private async Task OpenEditSupplierDialog(SupplierListDto supplier)
+    {
+        var fullSupplier = await SupplierService.GetSupplierByIdAsync(supplier.Id);
+        if (fullSupplier != null)
+        {
+            _supplierModel = new SupplierFormModel
+            {
+                Name = fullSupplier.Name,
+                CompanyName = fullSupplier.CompanyName,
+                Phone = fullSupplier.Phone,
+                Gstin = fullSupplier.Gstin,
+                Address = fullSupplier.Address,
+                OpeningBalance = 0, // Cannot edit opening balance later in simple form
+                IsNewSupplier = false
+            };
+            _editingSupplierId = fullSupplier.Id;
+            _dialogVisible = true;
+        }
+        else
+        {
+            Snackbar.Error("Failed to load supplier details.");
+        }
+    }
+
+    private void CloseDialog()
+    {
+        _dialogVisible = false;
+    }
+
+    private async Task SaveSupplierAsync()
+    {
+        if (_isSaving) return;
+        _isSaving = true;
+        try
+        {
+            if (_supplierModel.IsNewSupplier)
+            {
+                var result = await SupplierService.CreateSupplierAsync(_supplierModel);
+                if (result != null)
+                {
+                    Snackbar.Success("Supplier created successfully");
+                    _dialogVisible = false;
+                    await LoadDataAsync();
+                }
+                else
+                {
+                    Snackbar.Error("Failed to create supplier. Duplicate name or GSTIN?");
+                }
+            }
+            else if (_editingSupplierId.HasValue)
+            {
+                var result = await SupplierService.UpdateSupplierAsync(_editingSupplierId.Value, _supplierModel);
+                if (result != null)
+                {
+                    Snackbar.Success("Supplier updated successfully");
+                    _dialogVisible = false;
+                    await LoadDataAsync();
+                }
+                else
+                {
+                    Snackbar.Error("Failed to update supplier. Duplicate details?");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Error($"Error saving supplier: {ex.Message}");
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private const string FormField = "w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary";
+    private static readonly AppTableColumn<SupplierListDto>[] TableColumns =
+    [
+        new("Supplier Name", x => x.Name, x => x.Name),
+        new("Company Name", x => x.CompanyName ?? "", x => x.CompanyName),
+        new("Phone", x => x.Phone, x => x.Phone),
+        new("Balance", x => FormatBalance(x.CurrentBalance), x => x.CurrentBalance, true)
+    ];
+
+    private static string FormatBalance(decimal amount) => amount switch
+    {
+        > 0 => $"₹{amount:N2} (Cr)",
+        < 0 => $"₹{Math.Abs(amount):N2} (Dr)",
+        _ => "₹0.00"
+    };
+
+    private SupplierListDto? _pendingDelete;
+    private bool _isDeleting;
+
+    private void CancelDelete()
+    {
+        if (!_isDeleting) _pendingDelete = null;
+    }
+
+    private async Task DeleteConfirmedAsync()
+    {
+        if (_pendingDelete is null || _isDeleting) return;
+        _isDeleting = true;
+        try
+        {
+            var id = _pendingDelete.Id;
+            if (await SupplierService.DeleteSupplierAsync(id))
+            {
+                _pendingDelete = null;
+                await LoadDataAsync();
+                if (_suppliers.Any(x => x.Id == id))
+                    Snackbar.Warning("Delete accepted, but the record still appears in the directory.");
+                else
+                    Snackbar.Success("Supplier deleted successfully");
+            }
+            else
+            {
+                Snackbar.Error("Failed to delete supplier.");
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Error($"Failed to delete supplier: {ex.Message}");
+        }
+        finally
+        {
+            _isDeleting = false;
+        }
+    }
+}

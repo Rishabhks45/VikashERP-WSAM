@@ -1,0 +1,16 @@
+<section class="rounded-xl border border-line bg-surface p-5" role="alert">
+    <h2 class="font-semibold text-danger">@Title</h2>
+    <p class="mt-2 text-sm text-muted">@Message</p>
+    @if (Retry.HasDelegate)
+    {
+        <div class="mt-4"><AppButton OnClick="HandleRetry" Secondary="true">Try again</AppButton></div>
+    }
+</section>
+
+@code {
+    [Parameter] public string Title { get; set; } = "Unable to load this data";
+    [Parameter, EditorRequired] public string Message { get; set; } = "";
+    [Parameter] public EventCallback Retry { get; set; }
+
+    private Task HandleRetry() => Retry.InvokeAsync();
+}

@@ -1,0 +1,523 @@
+/* ════════════════════════════════════════════════
+   SalesNew.razor.css  —  Exact match to screenshot
+   ════════════════════════════════════════════════ */
+
+/* ── Page ─────────────────────────────────────── */
+.sn-page {
+    padding: 1.5rem 1.75rem;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    font-family: 'Inter', 'Roboto', sans-serif;
+}
+
+/* ── Header ───────────────────────────────────── */
+.sn-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1.5rem;
+}
+
+.sn-title {
+    font-size: 2rem;
+    font-weight: 900;
+    color: var(--erp-ink);
+    margin: 0;
+    line-height: 1.15;
+    letter-spacing: -.01em;
+}
+
+.sn-sub {
+    font-size: .78rem;
+    color: var(--erp-muted);
+    margin: 3px 0 0;
+}
+
+.sn-header-btns {
+    display: flex;
+    gap: .75rem;
+    align-items: center;
+}
+
+/* Amber outlined — RETAIL SALE (KHUDRA) */
+.sn-btn-khudra {
+    border: 2px solid #F59E0B !important;
+    color: #F59E0B !important;
+    background: transparent !important;
+    font-weight: 800 !important;
+    font-size: .78rem !important;
+    letter-spacing: .05em !important;
+    border-radius: 10px !important;
+    height: 46px;
+    padding: 0 20px !important;
+    text-transform: uppercase;
+}
+
+    .sn-btn-khudra:hover {
+        background: rgba(245, 158, 11, 0.08) !important;
+        border-color: #F59E0B !important;
+    }
+
+/* Blue filled — NEW TRANSACTION (#6366F1) */
+.sn-btn-new {
+    background: #6366F1 !important;
+    color: #FFFFFF !important;
+    border: 2px solid #6366F1 !important;
+    font-weight: 800 !important;
+    font-size: .78rem !important;
+    letter-spacing: .05em !important;
+    border-radius: 10px !important;
+    height: 46px;
+    padding: 0 20px !important;
+    text-transform: uppercase;
+}
+
+    .sn-btn-new:hover {
+        background: #4F46E5 !important;
+        border-color: #4F46E5 !important;
+    }
+
+/* ── Card ─────────────────────────────────────── */
+.sn-card {
+    background: var(--erp-surface);
+    border: 1px solid var(--erp-line);
+    border-radius: 14px;
+    padding: 1.25rem 1.4rem;
+    margin-bottom: 1.1rem;
+}
+
+/* ── Card Label ───────────────────────────────── */
+.sn-card-label {
+    font-size: .65rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .12em;
+    color: var(--erp-muted);
+    margin-bottom: .9rem;
+}
+
+/* ── Entity Chip ──────────────────────────────── */
+.sn-entity-chip {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+    background: var(--erp-canvas);
+    border: 1px solid var(--erp-line);
+    border-radius: 8px;
+    padding: .55rem .85rem;
+}
+
+.sn-entity-name {
+    font-weight: 700;
+    font-size: .88rem;
+}
+
+.sn-entity-meta {
+    font-size: .74rem;
+    color: var(--erp-muted);
+    margin-top: 1px;
+}
+
+/* ── Ledger Grid ──────────────────────────────── */
+.sn-ledger-head,
+.sn-ledger-row {
+    display: grid;
+    grid-template-columns: 2.4fr 1.3fr 1fr 1fr 42px;
+    gap: .5rem;
+    align-items: center;
+}
+
+.sn-ledger-head {
+    font-size: .63rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .07em;
+    color: var(--erp-muted);
+    padding-bottom: .5rem;
+    border-bottom: 1px solid var(--erp-line);
+    margin-bottom: .35rem;
+}
+
+.sn-ledger-row {
+    padding: .35rem 0;
+    border-bottom: 1px dashed var(--erp-line);
+}
+
+    .sn-ledger-row:last-of-type {
+        border-bottom: none;
+    }
+
+/* Right-align numeric inputs */
+.sn-num ::deep input {
+    text-align: right !important;
+}
+
+/* Dash placeholder */
+.sn-dash {
+    text-align: center;
+    color: var(--erp-muted);
+    font-size: .85rem;
+    font-weight: 700;
+    opacity: .5;
+}
+
+/* Total cell with ₹ prefix */
+.sn-total-cell {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+
+    .sn-total-cell > span {
+        font-weight: 700;
+        font-size: .85rem;
+        color: var(--erp-ink);
+        flex-shrink: 0;
+    }
+
+/* ── Insert Line Button ───────────────────────── */
+.sn-insert-btn {
+    border: 1px dashed var(--erp-primary) !important;
+    border-radius: 8px !important;
+    font-weight: 700 !important;
+    font-size: .82rem !important;
+    letter-spacing: .04em;
+    height: 38px;
+    color: var(--erp-primary) !important;
+    transition: background .2s;
+}
+
+    .sn-insert-btn:hover {
+        background: rgba(99,102,241,.07) !important;
+    }
+
+/* ── Action Buttons ───────────────────────────────────────── */
+/* COMMIT → #6366F1 */
+.sn-commit-btn {
+    background: #6366F1 !important;
+    color: #FFFFFF !important;
+    border: 2px solid #6366F1 !important;
+    border-radius: 10px !important;
+    font-weight: 800 !important;
+    font-size: .88rem !important;
+    letter-spacing: .06em;
+    height: 48px;
+    padding: 0 2.5rem !important;
+    text-transform: uppercase;
+}
+
+    .sn-commit-btn:hover {
+        background: #4F46E5 !important;
+        border-color: #4F46E5 !important;
+    }
+
+/* ARCHIVE → transparent, border #374151, text #E5E7EB */
+.sn-archive-btn {
+    background: transparent !important;
+    color: #E5E7EB !important;
+    border: 2px solid #374151 !important;
+    border-radius: 10px !important;
+    font-weight: 700 !important;
+    font-size: .88rem !important;
+    letter-spacing: .06em;
+    height: 48px;
+    padding: 0 1.75rem !important;
+    text-transform: uppercase;
+}
+
+    .sn-archive-btn:hover {
+        background: #111827 !important;
+        border-color: #4B5563 !important;
+    }
+
+/* ── Pending Drafts ───────────────────────────── */
+.sn-drafts-card {
+    background: var(--erp-canvas) !important;
+}
+
+.sn-drafts-title {
+    font-size: 1rem;
+    font-weight: 900;
+    letter-spacing: .03em;
+}
+
+.sn-drafts-sub {
+    font-size: .75rem;
+    color: var(--erp-muted);
+    margin-top: 2px;
+}
+
+.sn-drafts-head,
+.sn-drafts-row {
+    display: grid;
+    grid-template-columns: 1.3fr 2.5fr 1fr 1fr 1fr;
+    gap: .5rem;
+    align-items: center;
+}
+
+.sn-drafts-head {
+    font-size: .63rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .07em;
+    color: var(--erp-muted);
+    padding-bottom: .5rem;
+    border-bottom: 1px dashed var(--erp-line);
+    margin-bottom: .4rem;
+}
+
+.sn-drafts-row {
+    padding: .55rem 0;
+    font-size: .84rem;
+    font-weight: 600;
+    border-bottom: 1px solid var(--erp-line);
+}
+
+    .sn-drafts-row:last-child {
+        border-bottom: none;
+    }
+
+.sn-draft-id {
+    color: var(--erp-primary);
+}
+
+.sn-drafts-empty {
+    text-align: center;
+    padding: 2.5rem 0;
+    color: var(--erp-muted);
+}
+
+/* ── Audit Summary ────────────────────────────── */
+.sn-sum-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: .85rem;
+    padding: .3rem 0;
+}
+
+.sn-sum-val {
+    font-weight: 700;
+}
+
+.sn-final-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: .4rem 0 .1rem;
+}
+
+.sn-final-label {
+    font-size: .6rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .1em;
+    color: var(--erp-muted);
+}
+
+.sn-final-amt {
+    font-size: 1.75rem;
+    font-weight: 900;
+    color: var(--erp-primary);
+    line-height: 1.1;
+    margin-top: 2px;
+}
+
+/* ── Collection Breakdown ─────────────────────── */
+.sn-coll-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border: 1px solid var(--erp-line);
+    border-radius: 10px;
+    padding: .65rem .9rem;
+    margin-bottom: .55rem;
+    background: var(--erp-canvas);
+}
+
+.sn-coll-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+/* CASH icon → amber #F59E0B */
+.sn-coll-cash {
+    background: rgba(245, 158, 11, 0.15);
+    color: #F59E0B;
+}
+/* A/C icon → blue #3B82F6 */
+.sn-coll-ac {
+    background: rgba(59, 130, 246, 0.12);
+    color: #3B82F6;
+    border: 1px solid rgba(59, 130, 246, 0.2);
+}
+
+.sn-coll-label {
+    font-size: .62rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    color: var(--erp-muted);
+}
+
+
+
+
+
+
+
+.sn-coll-amount {
+    font-size: .95rem;
+    font-weight: 800;
+    color: var(--erp-ink);
+    white-space: nowrap;
+}
+
+/* ── Dues Chip ────────────────────────────────── */
+.sn-dues-chip {
+    background: rgba(239, 68, 68, .12);
+    color: #ef4444;
+    font-size: .7rem;
+    font-weight: 800;
+    letter-spacing: .04em;
+    padding: 4px 10px;
+    border-radius: 20px;
+    border: 1px solid rgba(239, 68, 68, .25);
+    white-space: nowrap;
+}
+
+/* ── UPI / QR ─────────────────────────────────── */
+.sn-upi-box {
+    text-align: center;
+    padding: .9rem .75rem;
+    background: var(--erp-canvas);
+    border: 1px dashed var(--erp-line);
+    border-radius: 10px;
+    margin-top: .75rem;
+}
+
+.sn-upi-label {
+    font-size: .63rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .1em;
+    color: var(--erp-primary);
+    margin-bottom: .55rem;
+}
+
+.sn-upi-qr {
+    width: 118px;
+    height: 118px;
+    display: block;
+    margin: 0 auto;
+    border-radius: 6px;
+}
+
+.sn-upi-id {
+    font-weight: 700;
+    font-size: .82rem;
+    color: var(--erp-ink);
+    margin-top: .45rem;
+}
+
+.sn-upi-verified {
+    font-size: .72rem;
+    color: #22c55e;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    margin-top: 4px;
+}
+
+/* ── Footer ───────────────────────────────────── */
+.sn-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 1.5rem;
+    padding: .75rem 0;
+    border-top: 1px solid var(--erp-line);
+    font-size: .75rem;
+    color: var(--erp-muted);
+    font-weight: 500;
+}
+
+/* ── Dark Mode ────────────────────────────────── */
+.app-dark-mode .sn-card {
+    background: #1e293b !important;
+    border-color: #334155 !important;
+}
+
+.app-dark-mode .sn-drafts-card {
+    background: #0f172a !important;
+    border-color: #334155 !important;
+}
+
+.app-dark-mode .sn-entity-chip {
+    background: #0f172a;
+    border-color: #334155;
+}
+
+.app-dark-mode .sn-ledger-head {
+    border-color: #334155;
+}
+
+.app-dark-mode .sn-ledger-row {
+    border-color: #334155;
+}
+
+.app-dark-mode .sn-drafts-head {
+    border-color: #334155;
+}
+
+.app-dark-mode .sn-drafts-row {
+    border-color: #1e293b;
+}
+
+.app-dark-mode .sn-coll-row {
+    background: #0f172a;
+    border-color: #334155;
+}
+
+.app-dark-mode .sn-coll-cash {
+    background: rgba(129,140,248,.18);
+    color: #818cf8;
+}
+
+.app-dark-mode .sn-coll-ac {
+    background: #1e293b;
+    border-color: #475569;
+}
+
+.app-dark-mode .sn-upi-box {
+    background: #0f172a;
+    border-color: #334155;
+}
+
+.app-dark-mode .sn-upi-qr {
+    filter: invert(.8) hue-rotate(180deg);
+}
+
+.app-dark-mode .sn-btn-khudra {
+    border-color: #f59e0b !important;
+    color: #f59e0b !important;
+}
+
+.app-dark-mode .sn-archive-btn {
+    border-color: #334155 !important;
+}
+
+.app-dark-mode .sn-footer {
+    border-color: #334155;
+}
+
+.app-dark-mode .sn-insert-btn {
+    border-color: #4f46e5 !important;
+}

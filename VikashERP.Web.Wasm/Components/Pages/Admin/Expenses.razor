@@ -1,0 +1,415 @@
+@page "/expenses"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using System.Net.Http.Json
+@using VikashERP.Web.Wasm.Services.Interfaces
+@using VikashERP.Web.Wasm.Models
+@using VikashERP.Web.Wasm.Validation
+@inject IExpenseWebService ExpenseWebService
+@inject INotificationService NotificationService
+
+<PageTitle>Daily Expenses</PageTitle>
+
+<div class="mb-8 grid min-w-0 gap-4 text-ink">
+    <header class="erp-page-heading flex flex-col items-start justify-between gap-3 border-b border-line pb-3 sm:flex-row sm:items-center">
+        <div><h1 class="text-xl font-bold">Daily Expenses</h1><p class="mt-1 text-sm text-muted">Record operating costs and review the expense ledger.</p></div>
+        <AppButton OnClick="OpenAddDrawer" Disabled="@_loading"><AppIcon Name="wallet" /> Log Expense</AppButton>
+    </header>
+
+    @if (_loading)
+    {
+        <AppSummarySkeleton />
+        <AppTableSkeleton Label="Loading expense history" Columns="6" FilterControls="5" />
+    }
+    else
+    {
+        <AppGrid Class="grid-cols-2 gap-2.5 lg:grid-cols-4" role="region" aria-label="Summary">
+            <div class="@Metric"><span class="text-xs text-muted">Expenses This Month</span><strong class="@MetricValue">&#8377;@TotalMonthlyExpenses.ToString("N0")</strong></div>
+            <div class="@Metric"><span class="text-xs text-muted">Expenses Today</span><strong class="@MetricValue">&#8377;@TodayExpenses.ToString("N0")</strong></div>
+            <div class="@Metric"><span class="text-xs text-muted">Top Expense Category</span><strong class="@MetricValue">@TopCategory</strong></div>
+            <div class="@Metric"><span class="text-xs text-muted">Cash vs Digital</span><strong class="@MetricValue">@PaymentModeSplit</strong></div>
+        </AppGrid>
+        <AppTable TItem="ExpenseListDto" Label="Expense History" Items="@FilteredExpenses.ToArray()" Columns="@Columns"
+                  ResetPageKey="@((_categoryFilter, _paymentModeFilter, _dateRange))" SearchPlaceholder="Search expenses…" EmptyMessage="No records match these filters.">
+            <Filters>
+                <div class="grid gap-1 text-sm font-medium">
+    <label for="ex-cat-filter">Category</label>
+    <AppSelect TValue="string" id="ex-cat-filter" class="w-full" @bind-Value="_categoryFilter" Options="@CategoryFilterOptions" />
+
+</div>
+<div class="grid gap-1 text-sm font-medium">
+    <label for="ex-mode-filter">Payment Mode</label>
+    <AppSelect TValue="string" id="ex-mode-filter" class="w-full" @bind-Value="_paymentModeFilter" Options="@ModeFilterOptions" />
+
+</div>
+                <AppDateRangePicker Label="Date Range" @bind-Value="_dateRange" />
+            </Filters>
+            <Actions Context="expense">
+                <div class="flex justify-end gap-1.5">
+                    <AppButton Secondary aria-label="Edit expense" OnClick="() => OpenEditDrawer(expense)"><AppIcon Name="edit" /></AppButton>
+                    <AppButton Secondary aria-label="Delete expense" OnClick="() => ConfirmDeleteAsync(expense)"><AppIcon Name="trash" /></AppButton>
+                </div>
+            </Actions>
+        </AppTable>
+    }
+</div>
+
+<AppDrawer Open="@_drawerOpen" Label="@(_isNewExpense ? "Record Expense" : "Modify Expense Details")" OnClose="CancelDrawer">
+    <EditForm Model="@_editModel" OnValidSubmit="SaveExpenseAsync" class="flex h-full min-h-0 flex-col" novalidate>
+        <FluentValidationValidator />
+        <header class="flex shrink-0 items-center justify-between gap-3 border-b border-line px-5 py-4">
+            <h2 class="text-lg font-bold">@(_isNewExpense ? "Record Expense" : "Modify Expense Details")</h2>
+            <AppButton Secondary aria-label="Close panel" Disabled="@_saving" OnClick="CancelDrawer"><AppIcon Name="close" /></AppButton>
+        </header>
+        <div class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto overscroll-contain p-5">
+            <AppDatePicker @bind-Value="_editModel.ExpenseDate" Label="Expense Date *" MaxDate="@DateTime.Today" Required="true" />
+            <ValidationMessage For="@(() => _editModel.ExpenseDate)" />
+            <div class="grid gap-1 text-sm">
+                <label for="ex-category" class="font-medium">Category *</label>
+                <InputText id="ex-category" class="@Field" @bind-Value="_editModel.Category" placeholder="Enter a category or choose below" />
+                <AppSelect TValue="string" aria-label="Choose an existing category" class="w-full" @bind-Value="_editModel.Category" Options="@CategoryOptions" />
+                <ValidationMessage For="@(() => _editModel.Category)" />
+            </div>
+            <div class="grid gap-1 text-sm">
+                <label for="ex-amount" class="font-medium">Amount (&#8377;) *</label>
+                <InputNumber id="ex-amount" class="@Field" @bind-Value="_editModel.Amount" step="any" />
+                <ValidationMessage For="@(() => _editModel.Amount)" />
+            </div>
+            <div class="grid gap-1 text-sm font-medium">
+    <label for="ex-mode">Payment Mode *</label>
+    <AppSelect TValue="string" id="ex-mode" class="w-full" @bind-Value="_editModel.PaymentMode" Options="@ModeOptions" />
+    <ValidationMessage For="@(() => _editModel.PaymentMode)" />
+</div>
+            <div class="grid gap-1 text-sm">
+                <label for="ex-remarks" class="font-medium">Remarks / Description</label>
+                <InputTextArea id="ex-remarks" class="@Field" rows="3" @bind-Value="_editModel.Remarks" />
+                <ValidationMessage For="@(() => _editModel.Remarks)" />
+            </div>
+        </div>
+        <footer class="flex shrink-0 justify-between gap-2 border-t border-line px-5 py-3">
+            <AppButton Secondary OnClick="CancelDrawer" Disabled="@_saving">Cancel</AppButton>
+            <AppButton Type="submit" Loading="@_saving">@(_isNewExpense ? "Record Expense" : "Update Expense")</AppButton>
+        </footer>
+    </EditForm>
+</AppDrawer>
+
+
+<ConfirmationModal IsVisible="@_showDeleteModal"
+                   Title="Delete Expense Entry"
+                   Message="Are you sure you want to permanently delete this expense record?"
+                   SubMessage="@($"{_expenseToDelete?.Category} - ₹{_expenseToDelete?.Amount:N2} on {_expenseToDelete?.ExpenseDate.ToKolkataTime().ToString("dd/MM/yyyy")}")"
+                   ConfirmButtonText="Delete Entry"
+                   CancelButtonText="Cancel"
+                   IsProcessing="@_deletingProcess"
+                   ProcessingText="Deleting..."
+                   OnConfirm="ExecuteDeleteAsync"
+                   OnCancel="CancelDelete" />
+
+@code {
+
+    private const string Metric = "min-w-0 rounded-lg border border-line bg-surface px-3 py-2.5";
+    private const string MetricValue = "mt-1 block break-words text-base font-bold tabular-nums";
+    private const string Field = "min-h-9 w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary";
+
+    private static readonly AppTableColumn<ExpenseListDto>[] Columns =
+    [
+        new("Date", row => row.ExpenseDate.ToKolkataTime().ToString("dd MMM yyyy"), row => row.ExpenseDate),
+        new("Category", row => row.Category, row => row.Category),
+        new("Amount", row => $"\u20B9{row.Amount:N2}", row => row.Amount, RightAligned: true),
+        new("Payment Mode", row => row.PaymentMode ?? "", row => row.PaymentMode),
+        new("Remarks", row => row.Remarks ?? "", row => row.Remarks)
+    ];
+
+    private AppSelectOption[] ModeOptions => _paymentModes.Select(mode => AppSelectOption.From(mode, mode)).ToArray();
+    private Task CancelDrawer() => _saving ? Task.CompletedTask : CloseDrawer();
+
+    private AppSelectOption[] ModeFilterOptions => [AppSelectOption.From("", "All Modes"), .. ModeOptions];
+    private AppSelectOption[] CategoryOptions => _categories.Select(category => AppSelectOption.From(category, category)).ToArray();
+    private AppSelectOption[] CategoryFilterOptions => [AppSelectOption.From("", "All Categories"), .. CategoryOptions];
+
+
+    private List<ExpenseListDto> _expenses = [];
+    private string _categoryFilter = string.Empty;
+    private string _paymentModeFilter = string.Empty;
+    private AppDateRange _dateRange = new(DateTime.Today.AddDays(-30), DateTime.Today);
+
+    private bool _loading = true;
+    private bool _saving = false;
+
+    private bool _drawerOpen = false;
+    private bool _isNewExpense = true;
+    private ExpenseFormModel _editModel = new();
+    private Guid _editingExpenseId;
+
+    private bool _showDeleteModal = false;
+    private bool _deletingProcess = false;
+    private ExpenseListDto? _expenseToDelete = null;
+
+    private string[] _categories = new[]
+    {
+        "Tea & Snacks",
+        "Fuel / Transport",
+        "Office Rent",
+        "Electricity / Utility",
+        "Daily Wages / Salary",
+        "Repairs & Maintenance",
+        "Other"
+    };
+
+    private string[] _paymentModes = new[] { "Cash", "UPI", "NetBanking" };
+
+    private IEnumerable<ExpenseListDto> FilteredExpenses
+    {
+        get
+        {
+            var query = _expenses.AsEnumerable();
+
+            if (!string.IsNullOrWhiteSpace(_categoryFilter))
+            {
+                query = query.Where(e => string.Equals(e.Category, _categoryFilter, StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (!string.IsNullOrWhiteSpace(_paymentModeFilter))
+            {
+                query = query.Where(e => string.Equals(e.PaymentMode, _paymentModeFilter, StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (_dateRange?.Start.HasValue == true)
+            {
+                query = query.Where(e => e.ExpenseDate.Date >= _dateRange.Start.Value.Date);
+            }
+
+            if (_dateRange?.End.HasValue == true)
+            {
+                query = query.Where(e => e.ExpenseDate.Date <= _dateRange.End.Value.Date);
+            }
+
+            return query;
+        }
+    }
+
+    private decimal TotalMonthlyExpenses => _expenses
+        .Where(e => e.ExpenseDate.Year == DateTime.Today.Year && e.ExpenseDate.Month == DateTime.Today.Month)
+        .Sum(e => e.Amount);
+
+    private decimal TodayExpenses => _expenses
+        .Where(e => e.ExpenseDate.Date == DateTime.Today.Date)
+        .Sum(e => e.Amount);
+
+    private string TopCategory => GetTopCategory();
+    private string PaymentModeSplit => GetPaymentModeSplit();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadExpensesAsync();
+    }
+
+    private async Task LoadExpensesAsync()
+    {
+        _loading = true;
+        StateHasChanged();
+        try
+        {
+            _expenses = await ExpenseWebService.GetExpensesAsync();
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Error($"Failed to fetch expenses: {ex.Message}");
+        }
+        finally
+        {
+            _loading = false;
+            StateHasChanged();
+        }
+    }
+
+    private void OpenAddDrawer()
+    {
+        _editModel = new ExpenseFormModel 
+        { 
+            ExpenseDate = DateTime.Today,
+            PaymentMode = "Cash"
+        };
+        _isNewExpense = true;
+        _drawerOpen = true;
+    }
+
+    private async Task OpenEditDrawer(ExpenseListDto expense)
+    {
+        _loading = true;
+        StateHasChanged();
+        try
+        {
+            var fullExpense = await ExpenseWebService.GetExpenseByIdAsync(expense.Id);
+            if (fullExpense != null)
+            {
+                _editModel = new ExpenseFormModel
+                {
+                    ExpenseDate = fullExpense.ExpenseDate,
+                    Category = fullExpense.Category,
+                    Amount = fullExpense.Amount,
+                    PaymentMode = fullExpense.PaymentMode,
+                    Remarks = fullExpense.Remarks
+                };
+                _editingExpenseId = fullExpense.Id;
+                _isNewExpense = false;
+                _drawerOpen = true;
+            }
+            else
+            {
+                NotificationService.Error("Failed to fetch expense details.");
+            }
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Error($"Error loading details: {ex.Message}");
+        }
+        finally
+        {
+            _loading = false;
+            StateHasChanged();
+        }
+    }
+
+    private Task CloseDrawer()
+    {
+        _drawerOpen = false;
+        _editModel = new ExpenseFormModel();
+
+        return Task.CompletedTask;
+    }
+
+    private async Task SaveExpenseAsync()
+    {
+        _saving = true;
+        StateHasChanged();
+        try
+        {
+            if (_isNewExpense)
+            {
+                var request = new CreateExpenseDto
+                {
+                    ExpenseDate = _editModel.ExpenseDate ?? DateTime.UtcNow,
+                    Category = _editModel.Category,
+                    Amount = _editModel.Amount,
+                    PaymentMode = _editModel.PaymentMode,
+                    Remarks = _editModel.Remarks
+                };
+
+                var response = await ExpenseWebService.CreateExpenseAsync(request);
+                if (response != null)
+                {
+                    NotificationService.Success("Expense recorded successfully.");
+                    _drawerOpen = false;
+                    await LoadExpensesAsync();
+                }
+                else
+                {
+                    NotificationService.Error("Failed to record expense. Please try again.");
+                }
+            }
+            else
+            {
+                var request = new UpdateExpenseDto
+                {
+                    ExpenseDate = _editModel.ExpenseDate ?? DateTime.UtcNow,
+                    Category = _editModel.Category,
+                    Amount = _editModel.Amount,
+                    PaymentMode = _editModel.PaymentMode,
+                    Remarks = _editModel.Remarks
+                };
+
+                var success = await ExpenseWebService.UpdateExpenseAsync(_editingExpenseId, request);
+                if (success)
+                {
+                    NotificationService.Success("Expense updated successfully.");
+                    _drawerOpen = false;
+                    await LoadExpensesAsync();
+                }
+                else
+                {
+                    NotificationService.Error("Failed to update expense.");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Error($"API Error: {ex.Message}");
+        }
+        finally
+        {
+            _saving = false;
+            StateHasChanged();
+        }
+    }
+
+    private void ConfirmDeleteAsync(ExpenseListDto expense)
+    {
+        _expenseToDelete = expense;
+        _showDeleteModal = true;
+    }
+
+    private void CancelDelete()
+    {
+        _showDeleteModal = false;
+        _expenseToDelete = null;
+    }
+
+    private async Task ExecuteDeleteAsync()
+    {
+        if (_expenseToDelete is null) return;
+        _deletingProcess = true;
+        StateHasChanged();
+        try
+        {
+            var success = await ExpenseWebService.DeleteExpenseAsync(_expenseToDelete.Id);
+            if (success)
+            {
+                NotificationService.Success("Expense deleted successfully.");
+                _showDeleteModal = false;
+                _expenseToDelete = null;
+                await LoadExpensesAsync();
+            }
+            else
+            {
+                NotificationService.Error("Failed to delete expense entry.");
+            }
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Error($"API execution error: {ex.Message}");
+        }
+        finally
+        {
+            _deletingProcess = false;
+            StateHasChanged();
+        }
+    }
+
+    private string GetTopCategory()
+    {
+        if (!_expenses.Any()) return "N/A";
+        var top = _expenses
+            .GroupBy(e => e.Category)
+            .Select(g => new { Category = g.Key, Total = g.Sum(e => e.Amount) })
+            .OrderByDescending(x => x.Total)
+            .FirstOrDefault();
+        return top != null ? $"{top.Category} (₹{top.Total:N0})" : "N/A";
+    }
+
+    private string GetPaymentModeSplit()
+    {
+        if (!_expenses.Any()) return "Cash: 0% | UPI: 0%";
+        var cash = _expenses.Where(e => string.Equals(e.PaymentMode, "Cash", StringComparison.OrdinalIgnoreCase)).Sum(e => e.Amount);
+        var upi = _expenses.Where(e => string.Equals(e.PaymentMode, "UPI", StringComparison.OrdinalIgnoreCase)).Sum(e => e.Amount);
+        var net = _expenses.Where(e => string.Equals(e.PaymentMode, "NetBanking", StringComparison.OrdinalIgnoreCase)).Sum(e => e.Amount);
+        var total = cash + upi + net;
+        if (total == 0) return "Cash: 0% | UPI: 0%";
+
+        var cashPct = (cash / total) * 100;
+        var upiPct = (upi / total) * 100;
+        var netPct = (net / total) * 100;
+
+        return $"Cash: {cashPct:0}% | UPI: {upiPct:0}% | Net: {netPct:0}%";
+    }
+
+}

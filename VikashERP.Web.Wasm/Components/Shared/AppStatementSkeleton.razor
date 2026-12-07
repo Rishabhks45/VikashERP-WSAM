@@ -1,0 +1,15 @@
+<div class="grid gap-4">
+    <AppSummarySkeleton />
+    <div class="grid gap-4 rounded-lg border border-line bg-surface p-4">
+        <div class="flex flex-wrap justify-between gap-4" aria-hidden="true">
+            <div class="grid gap-2"><AppSkeleton Class="h-5 w-40" /><AppSkeleton Class="h-3 w-32" /></div>
+            <div class="grid gap-2"><AppSkeleton Class="h-5 w-28" /><AppSkeleton Class="h-3 w-36" /></div>
+        </div>
+        <AppTableSkeleton Label="@Label" Columns="@Columns" Rows="4" />
+    </div>
+</div>
+
+@code {
+    [Parameter] public string Label { get; set; } = "Loading statement";
+    [Parameter] public int Columns { get; set; } = 5;
+}

@@ -1,0 +1,308 @@
+@page "/employee-dashboard"
+@attribute [Authorize]
+@using Microsoft.AspNetCore.Components.Authorization
+@using System.Security.Claims
+@using VikashERP.Web.Wasm.Models
+@inject INotificationService Snackbar
+
+<PageTitle>Employee Dashboard - The Iron Ledger</PageTitle>
+
+<div class="grid gap-4 text-ink">
+    <header class="erp-page-heading flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
+        <div><p class="text-xs font-semibold uppercase tracking-wide text-muted">Staff Portal</p>
+             <h1 class="text-xl font-bold">My Dashboard</h1>
+             <p class="mt-1 text-sm text-muted">Daily shift view for attendance, assigned work and requests.</p></div>
+        <div class="flex gap-2">
+            <AppButton Secondary OnClick="OpenLeaveDialog"><AppIcon Name="calendar" /> Apply Leave</AppButton>
+            <AppButton OnClick="ToggleCheckIn"><AppIcon Name="check-circle" /> @(_checkedIn ? "Check Out" : "Check In")</AppButton>
+        </div>
+    </header>
+    <p class="rounded-md border border-line bg-surface px-3 py-2 text-sm text-muted">Preview only: attendance, assignments and leave changes are not saved.</p>
+
+    <section class="grid grid-cols-2 gap-2.5 lg:grid-cols-4" aria-label="Staff summary">
+        @foreach (var metric in _metrics)
+        {
+            <div class="flex gap-3 rounded-lg border border-line bg-surface p-3">
+                <AppIcon Name="@metric.Icon" />
+                <div><p class="text-xs text-muted">@metric.Label</p><strong>@metric.Value</strong><p class="text-xs text-muted">@metric.Trend</p></div>
+            </div>
+        }
+    </section>
+
+    <div class="grid min-w-0 gap-3 lg:grid-cols-3">
+        <section class="min-w-0 rounded-lg border border-line bg-surface p-4 lg:col-span-2">
+            <h2 class="font-semibold">Weekly Work Progress</h2>
+            <p class="mb-3 text-xs text-muted">Completed against planned workload</p>
+            <div class="grid grid-cols-7 gap-1" aria-label="Weekly work progress">
+                @foreach (var item in _workProgress)
+                {
+                    <div class="grid justify-items-center gap-2 text-xs text-muted" title="@($"{item.Day}: {item.Completed}% completed, {item.Planned}% planned")">
+                        <div class="flex h-32 items-end gap-1" aria-hidden="true">
+                            <span class="w-2.5 rounded-t bg-slate-300 sm:w-4" style="height:@($"{item.Planned}%")"></span>
+                            <span class="w-2.5 rounded-t bg-emerald-600 sm:w-4" style="height:@($"{item.Completed}%")"></span>
+                        </div>
+                        <span>@item.Day<span class="sr-only">: @item.Completed% completed, @item.Planned% planned</span></span>
+                    </div>
+                }
+            </div>
+            <div class="mt-3 flex gap-4 text-xs text-muted">
+                <span><i class="mr-1 inline-block size-2 rounded-full bg-slate-300"></i>Planned</span>
+                <span><i class="mr-1 inline-block size-2 rounded-full bg-emerald-600"></i>Completed</span>
+            </div>
+        </section>
+        <section class="rounded-lg border border-line bg-surface p-4">
+            <h2 class="mb-3 font-semibold">Today’s Assignments</h2>
+            <div class="grid gap-2">
+                @foreach (var assignment in _assignments)
+                {
+                    <div class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line p-2">
+                        <div class="min-w-0"><strong class="text-sm">@assignment.Title</strong><p class="text-xs text-muted">@assignment.Detail</p></div>
+                        <div class="flex items-center gap-2">
+                            <span class="@StatusClass(assignment.StatusClass)">@assignment.Status</span>
+                            @if (assignment.Status != "Completed")
+                            {
+                                <AppButton Secondary aria-label="@($"Mark {assignment.Title} completed")" OnClick="() => CompleteAssignment(assignment.Title)"><AppIcon Name="check-circle" /></AppButton>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </section>
+
+        <section class="rounded-lg border border-line bg-surface p-4">
+            <h2 class="mb-3 font-semibold">Shift Timeline</h2>
+            @foreach (var shift in _shiftTimeline)
+            {
+                <div class="grid gap-1 border-b border-line py-2 last:border-0">
+                    <div class="flex justify-between gap-2 text-sm"><strong>@shift.Label</strong><span>@shift.Status</span></div>
+                    <progress class="h-2 w-full accent-primary" value="@shift.Progress" max="100" aria-label="@shift.Label"></progress>
+                    <p class="text-xs text-muted">@shift.Time</p>
+                </div>
+            }
+        </section>
+        <section class="min-w-0 lg:col-span-2">
+            <h2 class="mb-2 font-semibold">My Requests</h2>
+            <AppTable TItem="RequestItem" Label="My Requests" Items="@_requests" Columns="@RequestColumns" />
+        </section>
+    </div>
+</div>
+
+<AppModal Open="@_leaveDialogOpen" Title="Apply for Leave" OnClose="CloseLeaveDialog">
+    <div class="grid gap-3">
+        <div class="grid gap-1 text-sm font-medium"><label for="employee-leave-type">Leave Type</label>
+            <AppSelect TValue="string" id="employee-leave-type" class="w-full" @bind-Value="_leaveType" Options="@LeaveOptions" />
+        </div>
+        <AppDatePicker @bind-Value="_leaveStartDate" Label="Start Date" />
+        <AppDatePicker @bind-Value="_leaveEndDate" Label="End Date" />
+        <label class="grid gap-1 text-sm font-medium">Reason for Leave
+            <textarea class="w-full rounded-md border border-line bg-surface p-2 text-sm" rows="3" @bind="_leaveReason" placeholder="Please describe the reason..."></textarea>
+        </label>
+        <div class="flex justify-end gap-2">
+            <AppButton Secondary OnClick="CloseLeaveDialog">Cancel</AppButton>
+            <AppButton OnClick="SubmitLeaveRequest">Submit Request</AppButton>
+        </div>
+    </div>
+</AppModal>
+
+
+@code {
+    private static readonly AppSelectOption[] LeaveOptions = new[] { "Casual Leave", "Sick Leave", "Earned Leave", "Maternity/Paternity Leave" }
+        .Select(x => AppSelectOption.From(x, x)).ToArray();
+
+    private static readonly AppTableColumn<RequestItem>[] RequestColumns =
+    [
+        new("Request Description", x => x.Title, x => x.Title),
+        new("Category", x => x.Category, x => x.Category),
+        new("Date", x => x.Date, x => x.Date),
+        new("Status", x => x.Status, x => x.Status, ValueClass: x => StatusClass(x.StatusClass))
+    ];
+
+    private static string StatusClass(string status) => status switch
+    {
+        "chip-success" => "rounded bg-emerald-100 px-2 py-1 text-xs font-semibold text-emerald-900",
+        "chip-warning" => "rounded bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900",
+        "chip-danger" => "rounded bg-rose-100 px-2 py-1 text-xs font-semibold text-rose-900",
+        _ => "rounded bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-900"
+    };
+
+
+    private bool _checkedIn = true;
+    private bool _leaveDialogOpen;
+    private string _leaveType = "Casual Leave";
+    private DateTime? _leaveStartDate = DateTime.Today;
+    private DateTime? _leaveEndDate = DateTime.Today.AddDays(1);
+    private string _leaveReason = "";
+
+
+    private List<Metric> _metrics = new()
+    {
+        new("Attendance", "Present", "Checked in at 09:12 AM", "check-circle", "accent-green", "trend-up"),
+        new("Shift Time", "8h 30m", "General shift: 9:00 AM - 6:00 PM", "calendar", "accent-blue", "trend-neutral"),
+        new("Open Tasks", "4", "1 high priority today", "check-circle", "accent-amber", "trend-alert"),
+        new("Leave Balance", "12 Days", "1 request pending approval", "calendar", "accent-red", "trend-down")
+    };
+
+    private List<WorkProgressPoint> _workProgress = new()
+    {
+        new("Mon", 80, 74),
+        new("Tue", 72, 68),
+        new("Wed", 84, 76),
+        new("Thu", 90, 64),
+        new("Fri", 78, 58),
+        new("Sat", 54, 38),
+        new("Sun", 24, 18)
+    };
+
+    private List<AssignmentItem> _assignments = new()
+    {
+        new("Verify stock issue slips", "Main Godown, 18 pending entries", "In progress", "chip-info"),
+        new("Load dispatch check", "Vehicle JH 05 CK 2841", "Priority", "chip-warning"),
+        new("Customer invoice handover", "Sinha Steel Works", "Ready", "chip-success"),
+        new("Update material count", "GI Pipe rack inspection", "Pending", "chip-danger")
+    };
+
+    private List<ShiftItem> _shiftTimeline = new()
+    {
+        new("Check-in", "09:12 AM", 100, "Done"),
+        new("First half", "09:00 AM - 01:00 PM", 100, "Done"),
+        new("Lunch break", "01:00 PM - 01:30 PM", 100, "Done"),
+        new("Check-out", "Expected 06:00 PM", 35, "Active")
+    };
+
+    private List<RequestItem> _requests = new()
+    {
+        new("Casual leave", "Leave", "12 Jun 2026", "Pending", "chip-warning"),
+        new("May salary slip", "Payroll", "31 May 2026", "Ready", "chip-success"),
+        new("Address proof update", "Profile", "28 May 2026", "Approved", "chip-success"),
+        new("Overtime correction", "Attendance", "24 May 2026", "Review", "chip-info")
+    };
+
+    protected override void OnInitialized()
+    {
+        // Update metric open tasks count to match initial items list count
+        UpdateTasksKpi();
+    }
+
+    private void ToggleCheckIn()
+    {
+        if (_checkedIn)
+        {
+            _checkedIn = false;
+            _metrics[0] = new Metric("Attendance", "Checked Out", $"Checked out at {DateTime.Now.ToString("hh:mm tt")}", "check-circle", "accent-red", "trend-down");
+            _metrics[1] = new Metric("Shift Time", "8h 30m", "Shift completed for today", "calendar", "accent-grey", "trend-neutral");
+
+            // Update shift timeline check out
+            var idx = _shiftTimeline.FindIndex(x => x.Label == "Check-out");
+            if (idx != -1)
+            {
+                _shiftTimeline[idx] = new ShiftItem("Check-out", DateTime.Now.ToString("hh:mm tt"), 100, "Done");
+            }
+
+            Snackbar.Info("Check-out recorded successfully.");
+        }
+        else
+        {
+            _checkedIn = true;
+            _metrics[0] = new Metric("Attendance", "Present", $"Checked in at {DateTime.Now.ToString("hh:mm tt")}", "check-circle", "accent-green", "trend-up");
+            _metrics[1] = new Metric("Shift Time", "8h 30m", "Active shift", "calendar", "accent-blue", "trend-neutral");
+
+            // Update shift timeline check in
+            var idx = _shiftTimeline.FindIndex(x => x.Label == "Check-in");
+            if (idx != -1)
+            {
+                _shiftTimeline[idx] = new ShiftItem("Check-in", DateTime.Now.ToString("hh:mm tt"), 100, "Done");
+            }
+
+            // Reset checkout timeline state
+            var checkoutIdx = _shiftTimeline.FindIndex(x => x.Label == "Check-out");
+            if (checkoutIdx != -1)
+            {
+                _shiftTimeline[checkoutIdx] = new ShiftItem("Check-out", "Expected 06:00 PM", 35, "Active");
+            }
+
+            Snackbar.Success("Check-in recorded successfully.");
+        }
+    }
+
+    private void OpenLeaveDialog()
+    {
+        _leaveType = "Casual Leave";
+        _leaveStartDate = DateTime.Today;
+        _leaveEndDate = DateTime.Today.AddDays(1);
+        _leaveReason = "";
+        _leaveDialogOpen = true;
+    }
+
+    private void CloseLeaveDialog()
+    {
+        _leaveDialogOpen = false;
+    }
+
+    private void SubmitLeaveRequest()
+    {
+        if (string.IsNullOrWhiteSpace(_leaveReason))
+        {
+            Snackbar.Warning("Please specify a reason for leave.");
+            return;
+        }
+
+        if (!_leaveStartDate.HasValue || !_leaveEndDate.HasValue)
+        {
+            Snackbar.Warning("Please specify start and end dates.");
+            return;
+        }
+
+        if (_leaveEndDate < _leaveStartDate)
+        {
+            Snackbar.Warning("End date cannot be before start date.");
+            return;
+        }
+
+        // Insert new request to the top of the table
+        _requests.Insert(0, new RequestItem(_leaveReason, _leaveType, _leaveStartDate.Value.ToString("dd MMM yyyy"), "Pending", "chip-warning"));
+
+        // Update Leave balance status trend
+        _metrics[3] = new Metric("Leave Balance", "12 Days", "New leave request submitted", "calendar", "accent-red", "trend-down");
+
+        _leaveDialogOpen = false;
+        Snackbar.Success("Leave request submitted successfully.");
+    }
+
+    private void CompleteAssignment(string title)
+    {
+        var task = _assignments.FirstOrDefault(x => x.Title == title);
+        if (task != null)
+        {
+            var idx = _assignments.IndexOf(task);
+            _assignments[idx] = new AssignmentItem(task.Title, task.Detail, "Completed", "chip-success");
+
+            // Update KPI count and trend
+            UpdateTasksKpi();
+
+            // Update weekly chart completed tasks for Thursday (today)
+            var progressIndex = _workProgress.FindIndex(x => x.Day == "Thu");
+            if (progressIndex != -1)
+            {
+                var progressPoint = _workProgress[progressIndex];
+                _workProgress[progressIndex] = new WorkProgressPoint(progressPoint.Day, progressPoint.Planned, Math.Min(progressPoint.Planned, progressPoint.Completed + 15));
+            }
+
+            Snackbar.Success($"Task completed: {title}");
+        }
+    }
+
+    private void UpdateTasksKpi()
+    {
+        var openCount = _assignments.Count(x => x.Status != "Completed");
+        var priorityCount = _assignments.Count(x => x.Status == "Priority");
+
+        _metrics[2] = new Metric(
+            "Open Tasks", 
+            openCount.ToString(), 
+            openCount > 0 ? $"{priorityCount} priority tasks pending" : "All tasks completed!", 
+            "check-circle",
+            openCount > 0 ? "accent-amber" : "accent-green", 
+            openCount > 0 ? "trend-alert" : "trend-up"
+        );
+    }
+}

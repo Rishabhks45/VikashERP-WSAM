@@ -1,0 +1,70 @@
+<nav class="erp-nav" aria-label="Main navigation">
+    <!-- DASHBOARD -->
+    <p class="erp-nav-heading erp-nav-label">DASHBOARD</p>
+    <AuthorizeView Roles="@WebRoles.Management">
+        <NavLink href="/" Match="NavLinkMatch.All" class="erp-nav-link" title="Analytics Dashboard"><AppIcon Name="chart" /><span class="erp-nav-label">Analytics Dashboard</span></NavLink>
+    </AuthorizeView>
+    <AuthorizeView Roles="@WebRoles.Staff">
+        <!-- Billing &amp; collections -->
+        <p class="erp-nav-heading erp-nav-label">Billing &amp; collections</p>
+        <NavLink href="/sales" Match="NavLinkMatch.All" class="erp-nav-link" title="Sales Invoices"><AppIcon Name="invoice" /><span class="erp-nav-label">Sales Invoices</span></NavLink>
+        <AuthorizeView Roles="@WebRoles.Office" Context="innerContext">
+            <NavLink href="/sales/create" Match="NavLinkMatch.Prefix" class="erp-nav-link" title="New Invoice"><AppIcon Name="plus" /><span class="erp-nav-label">New Invoice</span></NavLink>
+        </AuthorizeView>
+        <NavLink href="/quick-payments" Match="NavLinkMatch.Prefix" class="erp-nav-link" title="Quick Payments"><AppIcon Name="wallet" /><span class="erp-nav-label">Quick Payments</span></NavLink>
+        <NavLink href="/broker-payments" Match="NavLinkMatch.Prefix" class="erp-nav-link" title="Broker Payments"><AppIcon Name="wallet" /><span class="erp-nav-label">Broker Payments</span></NavLink>
+        <AuthorizeView Roles="@WebRoles.Management" Context="innerContext">
+            <NavLink href="/audit" Match="NavLinkMatch.Prefix" class="erp-nav-link" title="Daily Revenue Audit"><AppIcon Name="chart" /><span class="erp-nav-label">Daily Revenue Audit</span></NavLink>
+            <NavLink href="/expenses" Match="NavLinkMatch.Prefix" class="erp-nav-link" title="Daily Expenses"><AppIcon Name="wallet" /><span class="erp-nav-label">Daily Expenses</span></NavLink>
+        </AuthorizeView>
+    </AuthorizeView>
+    <!-- CUSTOMERS (STAFF VIEW) -->
+    <AuthorizeView Roles="@WebRoles.Staff">
+        <p class="erp-nav-heading erp-nav-label">CUSTOMERS</p>
+        <NavLink href="/profiles" Match="NavLinkMatch.Prefix" class="erp-nav-link" title="Customer Profiles"><AppIcon Name="people" /><span class="erp-nav-label">Customer Profiles</span></NavLink>
+        <AuthorizeView Roles="@WebRoles.Office" Context="innerContext">
+            <NavLink href="/ledger" Match="NavLinkMatch.Prefix" class="erp-nav-link" title="Customer Ledger"><AppIcon Name="book" /><span class="erp-nav-label">Customer Ledger</span></NavLink>
+        </AuthorizeView>
+    </AuthorizeView>
+    <!-- Inventory &amp; stock -->
+    <AuthorizeView Roles="@WebRoles.Staff">
+        <p class="erp-nav-heading erp-nav-label">Inventory &amp; stock</p>
+        <NavLink href="/godown-dashboard" Match="NavLinkMatch.Prefix" class="erp-nav-link" title="Godown Live Stock"><AppIcon Name="stock" /><span class="erp-nav-label">Godown Live Stock</span></NavLink>
+        <NavLink href="/purchases" Match="NavLinkMatch.Prefix" class="erp-nav-link" title="Purchases (Inward)"><AppIcon Name="cart" /><span class="erp-nav-label">Purchases (Inward)</span></NavLink>
+        <NavLink href="/material-catalog" Match="NavLinkMatch.Prefix" class="erp-nav-link" title="Material Catalog"><AppIcon Name="box" /><span class="erp-nav-label">Material Catalog</span></NavLink>
+    </AuthorizeView>
+    <!-- Master data -->
+    <AuthorizeView Roles="@WebRoles.Office">
+        <p class="erp-nav-heading erp-nav-label">Master data</p>
+        <NavLink href="/products" Match="NavLinkMatch.Prefix" class="erp-nav-link" title="Product Master"><AppIcon Name="box" /><span class="erp-nav-label">Product Master</span></NavLink>
+        <NavLink href="/categories" Match="NavLinkMatch.Prefix" class="erp-nav-link" title="Material Categories"><AppIcon Name="box" /><span class="erp-nav-label">Material Categories</span></NavLink>
+        <AuthorizeView Roles="@WebRoles.Management" Context="innerContext">
+            <NavLink href="/rate-master" Match="NavLinkMatch.Prefix" class="erp-nav-link" title="Rate Master"><AppIcon Name="wallet" /><span class="erp-nav-label">Rate Master</span></NavLink>
+        </AuthorizeView>
+        <NavLink href="/suppliers" Match="NavLinkMatch.Prefix" class="erp-nav-link" title="Suppliers"><AppIcon Name="truck" /><span class="erp-nav-label">Suppliers</span></NavLink>
+        <NavLink href="/brokers" Match="NavLinkMatch.Prefix" class="erp-nav-link" title="Brokers"><AppIcon Name="people" /><span class="erp-nav-label">Brokers</span></NavLink>
+        <NavLink href="/broker-ledger" Match="NavLinkMatch.Prefix" class="erp-nav-link" title="Broker Ledger"><AppIcon Name="book" /><span class="erp-nav-label">Broker Ledger</span></NavLink>
+    </AuthorizeView>
+    <!-- ADMINISTRATION -->
+    <AuthorizeView Roles="@WebRoles.Staff">
+        <p class="erp-nav-heading erp-nav-label">ADMINISTRATION</p>
+        <details class="erp-nav-group"><summary class="erp-nav-link" title="Admin Suite"><AppIcon Name="settings" /><span class="erp-nav-label">Admin Suite</span><AppIcon Name="chevron" Size="14" Class="erp-nav-label ml-auto" /></summary>
+            <AuthorizeView Roles="@WebRoles.Staff" Context="innerContext">
+                <NavLink href="/employee-dashboard" Match="NavLinkMatch.Prefix" class="erp-nav-link" title="Employee Dashboard"><AppIcon Name="people" /><span class="erp-nav-label">Employee Dashboard</span></NavLink>
+            </AuthorizeView>
+            <AuthorizeView Roles="@WebRoles.Management" Context="innerContext">
+                <NavLink href="/admin/staff" Match="NavLinkMatch.Prefix" class="erp-nav-link" title="Staff Accounts"><AppIcon Name="people" /><span class="erp-nav-label">Staff Accounts</span></NavLink>
+                <NavLink href="/admin/salary-config" Match="NavLinkMatch.Prefix" class="erp-nav-link" title="Salary Config"><AppIcon Name="wallet" /><span class="erp-nav-label">Salary Config</span></NavLink>
+            </AuthorizeView>
+            <AuthorizeView Roles="@WebRoles.Staff" Context="innerContext">
+                <NavLink href="/admin/holidays" Match="NavLinkMatch.Prefix" class="erp-nav-link" title="Holiday Calendar"><AppIcon Name="calendar" /><span class="erp-nav-label">Holiday Calendar</span></NavLink>
+            </AuthorizeView>
+            <AuthorizeView Roles="@WebRoles.Management" Context="innerContext">
+                <NavLink href="/notification-templates" Match="NavLinkMatch.Prefix" class="erp-nav-link" title="Email / SMS Templates"><AppIcon Name="mail" /><span class="erp-nav-label">Email / SMS Templates</span></NavLink>
+            </AuthorizeView>
+            <AuthorizeView Roles="@WebRoles.Administrators" Context="innerContext">
+                <NavLink href="/admin/system" Match="NavLinkMatch.Prefix" class="erp-nav-link" title="System Settings"><AppIcon Name="settings" /><span class="erp-nav-label">System Settings</span></NavLink>
+            </AuthorizeView>
+        </details>
+    </AuthorizeView>
+</nav>

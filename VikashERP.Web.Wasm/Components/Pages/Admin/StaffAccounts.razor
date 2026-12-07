@@ -1,0 +1,583 @@
+@page "/admin/staff"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@implements IAsyncDisposable
+@using System.Net.Http.Json
+@using VikashERP.Web.Wasm.Services.Interfaces
+@using VikashERP.Web.Wasm.Models
+@using VikashERP.Web.Wasm.Models.Forms
+@using VikashERP.Web.Wasm.Validation
+@inject IHttpClientFactory HttpClientFactory
+@inject INotificationService NotificationService
+@inject IJSRuntime JSRuntime
+
+<PageTitle>Staff Accounts</PageTitle>
+
+<section class="grid min-w-0 gap-3 text-ink" aria-labelledby="staff-title">
+    <header class="erp-page-heading flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h1 id="staff-title" class="m-0 text-2xl font-semibold tracking-tight">Staff Accounts</h1>
+            <p class="mt-0.5 text-sm text-muted">Manage staff access, roles and account status.</p>
+        </div>
+        <AppButton Disabled="@_loading" OnClick="OpenAddDrawer"><AppIcon Name="plus" Size="16" /> New account</AppButton>
+    </header>
+
+    @if (_loading)
+    {
+        <AppSummarySkeleton GridClass="grid-cols-2 gap-2 sm:grid-cols-4" />
+        <AppTableSkeleton Label="Loading staff directory" Columns="6" Rows="4" FilterControls="3" />
+    }
+    else if (_loadError is not null)
+    {
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface p-3">
+            <p role="alert" class="text-sm text-muted">@_loadError</p>
+            <AppButton Secondary OnClick="LoadUsersAsync">Try again</AppButton>
+        </div>
+    }
+    else
+    {
+        var filtered = FilteredStaff.ToArray();
+        var pageCount = Math.Max(1, (filtered.Length + PageSize - 1) / PageSize);
+        var currentPage = Math.Min(_staffPage, pageCount - 1);
+        var first = currentPage * PageSize;
+        var rows = filtered.Skip(first).Take(PageSize);
+
+        <dl class="grid grid-cols-2 overflow-hidden rounded-lg border border-line bg-surface sm:grid-cols-4">
+            @foreach (var stat in StaffStats)
+            {
+                <div class="border-line px-3 py-2 odd:border-r max-sm:[&:nth-child(-n+2)]:border-b sm:border-r sm:last:border-r-0">
+                    <dt class="text-xs font-medium text-muted">@stat.Label</dt>
+                    <dd class="m-0 text-xl font-semibold tabular-nums">@stat.Count</dd>
+                </div>
+            }
+        </dl>
+
+        <section class="min-w-0 rounded-lg border border-line bg-surface" aria-label="Staff directory">
+            <div class="grid gap-2 border-b border-line p-2.5 sm:flex sm:flex-wrap sm:items-center">
+                <label class="erp-search-field flex min-h-9 min-w-0 items-center gap-2 rounded-md border border-line bg-surface px-2.5 text-muted focus-within:outline-2 focus-within:outline-primary">
+                    <AppIcon Name="search" Size="17" />
+                    <input type="search" class="w-full min-w-0 bg-transparent text-sm text-ink outline-none"
+                           aria-label="Search staff by name or email" placeholder="Search by name or email"
+                           @bind="_searchQuery" @bind:event="oninput" @bind:after="ResetStaffPage" />
+                </label>
+                <div class="grid grid-cols-2 gap-2 sm:flex">
+                    <AppSelect aria-label="Filter by role" @bind-Value="_roleFilter" @bind-Value:after="ResetStaffPage" Options="@RoleFilterOptions" />
+                    <AppSelect aria-label="Filter by status" @bind-Value="_statusFilter" @bind-Value:after="ResetStaffPage" Options="@StatusOptions" />
+                </div>
+            </div>
+            @if (filtered.Length == 0)
+            {
+                <p class="m-0 px-3 py-7 text-center text-sm text-muted" role="status">@(StaffList.Count == 0 ? "No staff accounts yet." : "No staff match these filters.")</p>
+            }
+            else
+            {
+                <div class="max-w-full overflow-x-auto" role="region" aria-label="Staff table scroll area" tabindex="0">
+                    <table class="erp-table w-full min-w-[38rem] border-collapse text-left text-sm" aria-label="Staff accounts">
+                        <thead class="border-b border-line bg-canvas text-xs text-muted">
+                            <tr>
+                                @foreach (var column in SortColumns)
+                                {
+                                    <th scope="col" class="whitespace-nowrap px-3 py-2" aria-sort="@(_sortColumn == column.Key ? (_sortDescending ? "descending" : "ascending") : null)">
+                                        <button type="button" class="font-semibold hover:text-ink focus-visible:outline-2 focus-visible:outline-primary" @onclick="() => SortStaff(column.Key)">
+                                            @column.Label
+                                            @if (_sortColumn == column.Key) { <span aria-hidden="true">@(_sortDescending ? "↓" : "↑")</span> }
+                                        </button>
+                                    </th>
+                                }
+                                <th scope="col" class="px-3 py-2 text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-line">
+                            @foreach (var staff in rows)
+                            {
+                                var triggerId = $"staff-actions-{staff.Id:N}";
+                                <tr @key="staff.Id" class="hover:bg-canvas">
+                                    <th scope="row" class="px-3 py-1.5 font-normal">
+                                        <div class="flex items-center gap-2">
+                                            @if (!string.IsNullOrWhiteSpace(staff.ProfilePictureUrl))
+                                            {
+                                                <img src="@staff.ProfilePictureUrl" alt="" width="32" height="32" class="size-8 shrink-0 rounded-md object-cover" loading="lazy" />
+                                            }
+                                            else
+                                            {
+                                                <span aria-hidden="true" class="grid size-8 shrink-0 place-items-center rounded-md bg-canvas text-xs font-medium text-muted">@GetInitials(staff)</span>
+                                            }
+                                            <div class="min-w-0">
+                                                <p class="m-0 font-semibold">@FullName(staff)</p>
+                                                <p class="m-0 break-all text-xs text-muted">@staff.Email</p>
+                                            </div>
+                                        </div>
+                                    </th>
+                                    <td class="whitespace-nowrap px-3 py-1.5"><span class="rounded-md bg-canvas px-2 py-0.5 text-xs font-medium">@staff.Role</span></td>
+                                    <td class="whitespace-nowrap px-3 py-1.5 text-xs tabular-nums text-muted">@(staff.LastLoginAt?.ToKolkataTime().ToString("dd/MM/yyyy · HH:mm:ss") ?? "Never")</td>
+                                    <td class="whitespace-nowrap px-3 py-1.5 text-xs">
+                                        <span class="inline-flex items-center gap-1.5">
+                                            <span aria-hidden="true" class="size-1.5 rounded-full @(staff.IsActive ? "bg-success" : "bg-muted")"></span>@(staff.IsActive ? "Active" : "Inactive")
+                                        </span>
+                                    </td>
+                                    <td class="whitespace-nowrap px-3 py-1.5 text-right">
+                                        @if (staff.IsAdmin)
+                                        {
+                                            <span class="text-xs text-muted">Protected</span>
+                                        }
+                                        else
+                                        {
+                                            <button type="button" id="@triggerId" aria-label="@($"Actions for {FullName(staff)}")" aria-expanded="false"
+                                                    aria-controls="@($"{triggerId}-menu")" popovertarget="@($"{triggerId}-menu")" data-app-select-trigger
+                                                    class="inline-grid size-8 place-items-center rounded-md text-ink hover:bg-surface focus-visible:outline-2 focus-visible:outline-primary">
+                                                <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="8" cy="3" r="1.25"/><circle cx="8" cy="8" r="1.25"/><circle cx="8" cy="13" r="1.25"/></svg>
+                                            </button>
+                                            <div popover="auto" id="@($"{triggerId}-menu")" role="group" aria-labelledby="@triggerId" data-app-select-panel
+                                                 class="fixed inset-auto m-0 rounded-md border border-line bg-surface p-1 text-left text-sm shadow-lg">
+                                                <button type="button" tabindex="-1" data-app-select-option class="@StaffActionClass" @onclick="() => OpenEditDrawer(staff)">Edit account</button>
+                                                <button type="button" tabindex="-1" data-app-select-option class="@($"{StaffActionClass} text-danger-text")" @onclick="() => ConfirmDeleteAsync(staff)">Revoke access</button>
+                                            </div>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            @if (filtered.Length > 0)
+            {
+                <footer class="flex flex-wrap items-center justify-between gap-2 border-t border-line px-3 py-2 text-xs text-muted">
+                    <span aria-live="polite">Showing @(first + 1)–@Math.Min(first + PageSize, filtered.Length) of @filtered.Length</span>
+                    @if (pageCount > 1)
+                    {
+                        <div class="flex items-center gap-2" aria-label="Staff pages">
+                            <button type="button" class="@PagerClass" disabled="@(currentPage == 0)" @onclick="() => _staffPage = currentPage - 1">Previous</button>
+                            <span>Page @(currentPage + 1) of @pageCount</span>
+                            <button type="button" class="@PagerClass" disabled="@(currentPage >= pageCount - 1)" @onclick="() => _staffPage = currentPage + 1">Next</button>
+                        </div>
+                    }
+                </footer>
+            }
+        </section>
+    }
+</section>
+
+<!-- Slide-out Creation & Edit Drawer -->
+@if (_drawerOpen)
+{
+    <div class="email-slide-overlay @(_drawerClosing ? "fade-out" : "fade-in")" @onclick="CloseDrawer">
+        <div class="email-slide-panel @(_drawerClosing ? "slide-out-right" : "slide-in-right")" @onclick:stopPropagation="true">
+            <div class="email-slide-panel-inner">
+                <div class="et-drawer-header">
+                    <div class="et-drawer-header-main">
+                        <div class="et-drawer-header-icon">
+                            <AppIcon Name="people" Size="20" />
+                        </div>
+                        <div class="et-drawer-header-copy">
+                            <h2 class="et-drawer-header-title">@(_isNewUser ? "New Staff Account" : "Modify User Profile")</h2>
+                            <p class="et-drawer-header-sub">
+                                @(_isNewUser ? "Create a new system user with login credentials." : "Update profile information or rotate key.")
+                            </p>
+                        </div>
+                    </div>
+                    <button type="button" class="et-drawer-close" aria-label="Close panel" @onclick="CloseDrawer">
+                        <AppIcon Name="close" />
+                    </button>
+                </div>
+
+                <div class="email-slide-panel-main">
+                    <EditForm Model="@_editModel" OnValidSubmit="SaveUserAsync" Class="email-slide-panel-form" novalidate>
+                        <FluentValidationValidator />
+                        <div class="email-slide-panel-body" tabindex="-1">
+                            <div class="grid gap-3">
+                                <div class="grid gap-1">
+                                    <label for="staff-first-name" class="text-sm font-medium">First Name *</label>
+                                    <InputText id="staff-first-name" class="@StaffFieldClass" @bind-Value="_editModel.FirstName" autocomplete="given-name" />
+                                    <ValidationMessage For="@(() => _editModel.FirstName)" />
+                                </div>
+                                <div class="grid gap-1">
+                                    <label for="staff-last-name" class="text-sm font-medium">Last Name *</label>
+                                    <InputText id="staff-last-name" class="@StaffFieldClass" @bind-Value="_editModel.LastName" autocomplete="family-name" />
+                                    <ValidationMessage For="@(() => _editModel.LastName)" />
+                                </div>
+                                <div class="grid gap-1">
+                                    <label for="staff-email" class="text-sm font-medium">Email Address *</label>
+                                    <InputText id="staff-email" type="email" class="@StaffFieldClass" @bind-Value="_editModel.Email" disabled="@(!_isNewUser)" autocomplete="off" />
+                                    <ValidationMessage For="@(() => _editModel.Email)" />
+                                </div>
+                                <div class="grid gap-1">
+                                    <label for="staff-edit-role" class="text-sm font-medium">System Role *</label>
+                                    <AppSelect id="staff-edit-role" class="w-full" @bind-Value="_editModel.Role" Options="@FormRoleOptions" />
+                                    <ValidationMessage For="@(() => _editModel.Role)" />
+                                </div>
+                                <label class="inline-flex w-fit cursor-pointer items-center gap-2 text-sm font-medium">
+                                    <InputCheckbox class="peer sr-only" role="switch" @bind-Value="_editModel.IsActive" />
+                                    <span aria-hidden="true" class="relative h-5 w-9 rounded-full bg-muted after:absolute after:left-0.5 after:top-0.5 after:size-4 after:rounded-full after:bg-white after:content-[''] peer-checked:bg-primary peer-checked:after:translate-x-4 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary"></span>
+                                    Is Active Account
+                                </label>
+                                <div class="grid gap-1">
+                                    <label for="staff-password" class="text-sm font-medium">@GetPasswordFieldLabel()</label>
+                                    <InputText id="staff-password" type="password" class="@StaffFieldClass" @bind-Value="_editModel.Password"
+                                               placeholder="@GetPasswordFieldPlaceholder()" autocomplete="new-password"
+                                               aria-describedby="staff-password-help" />
+                                    <p id="staff-password-help" class="text-xs text-muted">@GetPasswordFieldHelperText()</p>
+                                    <ValidationMessage For="@(() => _editModel.Password)" />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="email-slide-panel-footer">
+                            <div class="flex flex-wrap justify-end gap-2">
+                                <AppButton Secondary Disabled="@_saving" OnClick="CloseDrawer">Cancel</AppButton>
+                                <AppButton Type="submit" Loading="@_saving">@(_isNewUser ? "Create account" : "Update profile")</AppButton>
+                            </div>
+                        </div>
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<ConfirmationModal IsVisible="@_showDeleteModal"
+                   Title="Terminate Account"
+                   Message="@($"Are you sure you want to permanently revoke system access for {_userToDelete?.FirstName} {_userToDelete?.LastName}?")"
+                   SubMessage="@(_userToDelete?.Email)"
+                   ConfirmButtonText="Revoke Access"
+                   CancelButtonText="Cancel"
+                   IsProcessing="@_deletingProcess"
+                   ProcessingText="Revoking..."
+                   OnConfirm="ExecuteDeleteAsync"
+                   OnCancel="CancelDelete" />
+
+@code {
+    private List<UserAccountDto> StaffList = [];
+    private string _searchQuery = string.Empty;
+    private bool _loading = true;
+    private bool _saving = false;
+
+    private bool _drawerOpen = false;
+    private bool _drawerClosing = false;
+    private bool _bodyScrollLocked = false;
+    private bool _isNewUser = true;
+    private UserFormModel _editModel = new();
+    private Guid _editingUserId;
+
+    private bool _showDeleteModal = false;
+    private bool _deletingProcess = false;
+    private UserAccountDto? _userToDelete = null;
+
+    private const int PageSize = 10;
+    private const string StaffFieldClass = "min-h-9 w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60";
+    private const string StaffActionClass = "block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-canvas focus-visible:outline-2 focus-visible:outline-primary";
+    private const string PagerClass = "min-h-8 rounded-md border border-line px-2 font-medium text-ink hover:bg-canvas focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40";
+    private static readonly (string Key, string Label)[] SortColumns =
+        [("name", "Staff member"), ("role", "Role"), ("login", "Last sign-in"), ("status", "Status")];
+    private static readonly string[] Roles = ["Super Admin", "Back Office User", "Manager", "Employee"];
+    private static readonly AppSelectOption[] FormRoleOptions = Roles.Select(role => AppSelectOption.From(role, role)).ToArray();
+    private static readonly AppSelectOption[] RoleFilterOptions = [AppSelectOption.From("", "All roles"), .. FormRoleOptions];
+    private static readonly AppSelectOption[] StatusOptions =
+        [AppSelectOption.From("", "All statuses"), AppSelectOption.From("active", "Active"), AppSelectOption.From("inactive", "Inactive")];
+
+    private string _roleFilter = "";
+    private string _statusFilter = "";
+    private string _sortColumn = "name";
+    private bool _sortDescending;
+    private string? _loadError;
+    private bool _loadingRequest;
+    private int _staffPage;
+
+    private (string Label, int Count)[] StaffStats =>
+    [
+        ("Total accounts", StaffList.Count),
+        ("Administrators", StaffList.Count(u => u.IsAdmin || u.Role == "Super Admin")),
+        ("Office & managers", StaffList.Count(u => u.Role is "Back Office User" or "Manager")),
+        ("Employees", StaffList.Count(u => u.Role == "Employee"))
+    ];
+
+    private IEnumerable<UserAccountDto> FilteredStaff
+    {
+        get
+        {
+            var search = _searchQuery.Trim();
+            var matches = StaffList.Where(u =>
+                (search.Length == 0 || FullName(u).Contains(search, StringComparison.OrdinalIgnoreCase) || u.Email.Contains(search, StringComparison.OrdinalIgnoreCase)) &&
+                (_roleFilter.Length == 0 || string.Equals(u.Role, _roleFilter, StringComparison.OrdinalIgnoreCase)) &&
+                (_statusFilter.Length == 0 || u.IsActive == (_statusFilter == "active")));
+            Func<UserAccountDto, IComparable?> sort = _sortColumn switch
+            {
+                "role" => u => u.Role,
+                "login" => u => u.LastLoginAt,
+                "status" => u => u.IsActive ? "Active" : "Inactive",
+                _ => FullName
+            };
+            var sorted = _sortDescending ? matches.OrderByDescending(sort) : matches.OrderBy(sort);
+            return sorted.ThenBy(u => u.Email, StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
+    private static string FullName(UserAccountDto staff)
+    {
+        var name = $"{staff.FirstName} {staff.LastName}".Trim();
+        return name.Length == 0 ? staff.Email : name;
+    }
+
+    private void ResetStaffPage() => _staffPage = 0;
+
+    private void SortStaff(string column)
+    {
+        _sortDescending = _sortColumn == column && !_sortDescending;
+        _sortColumn = column;
+        ResetStaffPage();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadUsersAsync();
+    }
+
+    private async Task LoadUsersAsync()
+    {
+        if (_loadingRequest) return;
+        _loadingRequest = true;
+        _loading = true;
+        _loadError = null;
+        StateHasChanged();
+
+        try
+        {
+            var client = HttpClientFactory.CreateClient("VikashERP.Api");
+            using var response = await client.GetAsync("api/users?includeCustomers=false");
+            if (!response.IsSuccessStatusCode)
+            {
+                _loadError = (int)response.StatusCode switch
+                {
+                    401 => "Your session has expired. Sign in again to view staff accounts.",
+                    403 => "You do not have access to the staff directory.",
+                    var code => $"The staff directory could not be loaded (HTTP {code})."
+                };
+                return;
+            }
+
+            var result = await response.Content.ReadFromJsonAsync<List<UserAccountDto>>();
+            StaffList = (result ?? [])
+                .Where(u => !string.Equals(u.Role, "Customer", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+        catch (HttpRequestException)
+        {
+            _loadError = "The staff directory could not reach the API. Check the connection and try again.";
+        }
+        catch (OperationCanceledException)
+        {
+            _loadError = "The staff directory request was interrupted. Try again.";
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            _loadError = "The staff directory received an invalid response from the API.";
+        }
+        finally
+        {
+            _loadingRequest = false;
+            _loading = false;
+            StateHasChanged();
+        }
+    }
+
+    private void OpenAddDrawer()
+    {
+        _editModel = new UserFormModel { Role = "Employee", IsNewUser = true, IsActive = true };
+        _isNewUser = true;
+        _drawerOpen = true;
+    }
+
+    private void OpenEditDrawer(UserAccountDto user)
+    {
+        if (user.IsAdmin)
+            return;
+
+        _editModel = new UserFormModel
+        {
+            FirstName = user.FirstName,
+            LastName = user.LastName,
+            Email = user.Email,
+            Role = user.Role,
+            Password = string.Empty,
+            IsNewUser = false,
+            IsActive = user.IsActive
+        };
+        _editingUserId = user.Id;
+        _isNewUser = false;
+        _drawerOpen = true;
+    }
+
+    private async Task CloseDrawer()
+    {
+        if (_drawerClosing)
+            return;
+
+        _drawerClosing = true;
+        StateHasChanged();
+        await Task.Delay(300);
+        _drawerOpen = false;
+        _drawerClosing = false;
+        _editModel = new UserFormModel();
+    }
+
+    private async Task SaveUserAsync()
+    {
+        _saving = true;
+        StateHasChanged();
+        try
+        {
+            var client = HttpClientFactory.CreateClient("VikashERP.Api");
+            
+            if (_isNewUser)
+            {
+                if (string.IsNullOrWhiteSpace(_editModel.Password)
+                    && !string.Equals(_editModel.Role, "Customer", StringComparison.OrdinalIgnoreCase))
+                {
+                    NotificationService.Warning("Password is required for new accounts.");
+                    _saving = false;
+                    return;
+                }
+
+                var response = await client.PostAsJsonAsync("api/users", _editModel);
+                if (response.IsSuccessStatusCode)
+                {
+                    var message = string.Equals(_editModel.Role, "Customer", StringComparison.OrdinalIgnoreCase)
+                        ? "Customer account created. Welcome email sent with login credentials."
+                        : "Staff account created successfully.";
+                    NotificationService.Success(message);
+                    _drawerOpen = false;
+                    await LoadUsersAsync();
+                }
+                else
+                {
+                    var err = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+                    NotificationService.Error(err?.Message ?? "Failed to create user.");
+                }
+            }
+            else
+            {
+                var response = await client.PutAsJsonAsync($"api/users/{_editingUserId}", _editModel);
+                if (response.IsSuccessStatusCode)
+                {
+                    NotificationService.Success("User profile synchronized.");
+                    _drawerOpen = false;
+                    await LoadUsersAsync();
+                }
+                else
+                {
+                    var err = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+                    NotificationService.Error(err?.Message ?? "Failed to update user.");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Error($"API connection lost: {ex.Message}");
+        }
+        finally
+        {
+            _saving = false;
+            StateHasChanged();
+        }
+    }
+
+    private void ConfirmDeleteAsync(UserAccountDto user)
+    {
+        if (user.IsAdmin)
+            return;
+
+        _userToDelete = user;
+        _showDeleteModal = true;
+    }
+
+    private void CancelDelete()
+    {
+        _showDeleteModal = false;
+        _userToDelete = null;
+    }
+
+    private async Task ExecuteDeleteAsync()
+    {
+        if (_userToDelete is null) return;
+        _deletingProcess = true;
+        StateHasChanged();
+        try
+        {
+            var client = HttpClientFactory.CreateClient("VikashERP.Api");
+            var response = await client.DeleteAsync($"api/users/{_userToDelete.Id}");
+            if (response.IsSuccessStatusCode)
+            {
+                NotificationService.Success("Account access revoked.");
+                _showDeleteModal = false;
+                _userToDelete = null;
+                await LoadUsersAsync();
+            }
+            else
+            {
+                NotificationService.Error("Failed to delete user account.");
+            }
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Error($"API execution error: {ex.Message}");
+        }
+        finally
+        {
+            _deletingProcess = false;
+            StateHasChanged();
+        }
+    }
+
+    private string GetInitials(UserAccountDto user)
+    {
+        var f = !string.IsNullOrEmpty(user.FirstName) ? user.FirstName[0].ToString() : "";
+        var l = !string.IsNullOrEmpty(user.LastName) ? user.LastName[0].ToString() : "";
+        return (f + l).ToUpper();
+    }
+
+    private bool IsCustomerRoleSelected =>
+        string.Equals(_editModel.Role, "Customer", StringComparison.OrdinalIgnoreCase);
+
+    private string GetPasswordFieldLabel()
+    {
+        if (!_isNewUser)
+            return "Rotate Security Key (Optional)";
+
+        return IsCustomerRoleSelected
+            ? "Security Key (Optional)"
+            : "Security Key (Password) *";
+    }
+
+    private string GetPasswordFieldPlaceholder() =>
+        _isNewUser && IsCustomerRoleSelected
+            ? "Leave blank to auto-generate"
+            : (_isNewUser ? string.Empty : "••••••••");
+
+    private string? GetPasswordFieldHelperText() =>
+        _isNewUser && IsCustomerRoleSelected
+            ? "A temporary password will be generated and emailed to the customer."
+            : null;
+
+
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var shouldLock = _drawerOpen && !_drawerClosing;
+        if (shouldLock == _bodyScrollLocked)
+            return;
+
+        _bodyScrollLocked = shouldLock;
+        await JSRuntime.InvokeVoidAsync("eval", shouldLock
+            ? "document.documentElement.classList.add('email-panel-open');document.body.classList.add('email-panel-open')"
+            : "document.documentElement.classList.remove('email-panel-open');document.body.classList.remove('email-panel-open')");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (!_bodyScrollLocked)
+            return;
+
+        await JSRuntime.InvokeVoidAsync("eval", "document.documentElement.classList.remove('email-panel-open');document.body.classList.remove('email-panel-open')");
+    }
+
+
+}

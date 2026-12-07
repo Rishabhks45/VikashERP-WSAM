@@ -1,0 +1,284 @@
+@page "/admin/salary-config"
+@using VikashERP.Web.Wasm.Models
+@using VikashERP.Web.Wasm.Services
+@using VikashERP.SharedKernel.Enums
+@inject ISalaryConfigurationService SalaryService
+@inject INotificationService Snackbar
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = WebRoles.Management)]
+
+<PageTitle>Salary Setup - The Iron Ledger</PageTitle>
+
+<div class="mb-8 grid gap-4 text-ink">
+    <header class="erp-page-heading flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
+        <div><h1 class="text-xl font-bold">Salary Configuration</h1>
+        <p class="mt-1 text-sm text-muted">Manage staff basic salaries</p></div>
+        <AppButton OnClick="OpenAddForm" Disabled="@_isLoading"><AppIcon Name="plus" /> New Configuration</AppButton>
+    </header>
+
+    @if (_isLoading)
+    {
+        <AppSummarySkeleton Cards="2" />
+    }
+    else
+    {
+        <AppGrid Class="grid-cols-2 gap-2.5 lg:grid-cols-4" role="region" aria-label="Salary summary">
+        <div class="rounded-lg border border-line bg-surface p-3"><p class="text-xs text-muted">Total Configured</p><strong class="tabular-nums">@_configurations.Count</strong></div>
+        <div class="rounded-lg border border-line bg-surface p-3"><p class="text-xs text-muted">Total Basic Salary</p><strong class="tabular-nums">&#8377;@_configurations.Sum(c => c.BasicSalary).ToString("N0")</strong></div>
+        </AppGrid>
+    }
+
+    <AppTable TItem="SalaryConfigDto" Items="@_configurations" Columns="@Columns" Label="Salary Configuration"
+              Loading="@_isLoading" SearchPlaceholder="Search by name or role…" EmptyMessage="No salary configurations found.">
+        <Actions Context="config">
+            <AppButton Secondary aria-label="Edit salary configuration" OnClick="() => OpenEditForm(config)"><AppIcon Name="edit" /></AppButton>
+        </Actions>
+    </AppTable>
+</div>
+
+<AppDrawer Open="@_isFormOpen" Label="@(_isEditing ? "Edit Salary" : "New Salary")" OnClose="CancelDrawer">
+    <EditForm Model="@_editModel" OnValidSubmit="SaveConfig" class="flex h-full min-h-0 flex-col">
+        <header class="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
+            <h2 class="text-lg font-bold">@(_isEditing ? "Edit Salary" : "New Salary")</h2>
+            <AppButton Secondary aria-label="Close panel" OnClick="CancelDrawer" Disabled="@_isSaving"><AppIcon Name="close" /></AppButton>
+        </header>
+        <div class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-5">
+            @if (!_isEditing)
+            {
+                <div class="grid gap-1 text-sm font-medium">
+                    <label for="salary-role">Role *</label>
+                    <AppSelect TValue="string" id="salary-role" @bind-Value="_selectedRole" @bind-Value:after="OnRoleChanged" Options="@Roles" Disabled="@_isSaving" />
+                </div>
+                <div class="grid gap-1 text-sm font-medium">
+                    <label for="salary-user">User *</label>
+                    <AppSelect TValue="Guid?" id="salary-user" @bind-Value="_editModel.UserId" Options="@Users" Disabled="@(_isSaving || !_availableUsers.Any())" />
+                </div>
+            }
+            else
+            {
+                <p class="rounded-md border border-line bg-canvas px-3 py-2 text-sm">User: <strong>@_editUserName</strong></p>
+            }
+            <label class="grid gap-1 text-sm font-medium">
+                Basic Salary (&#8377;) *
+                <InputNumber class="rounded-md border border-line bg-surface px-3 py-2" @bind-Value="_editModel.BasicSalary" min="0" step="any" required disabled="@_isSaving" />
+                <ValidationMessage For="@(() => _editModel.BasicSalary)" />
+            </label>
+            <label class="flex w-fit items-center gap-2 text-sm font-medium">
+                <InputCheckbox class="size-4 accent-primary" @bind-Value="_editModel.IsActive" disabled="@_isSaving" />
+                Active Status
+            </label>
+
+            @if (_confirmDelete)
+            {
+                <section role="alert" class="grid gap-2 rounded-lg border border-rose-300 p-3 text-sm">
+                    <p>Delete salary configuration for <strong>@_editUserName</strong>?</p>
+                    <div class="flex flex-wrap gap-2">
+                        <AppButton Secondary OnClick="() => _confirmDelete = false" Disabled="@_isSaving">Keep Configuration</AppButton>
+                        <AppButton OnClick="DeleteConfig" Loading="@_isSaving">Confirm Delete</AppButton>
+                    </div>
+                </section>
+            }
+        </div>
+        <footer class="flex flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3">
+            @if (_isEditing && !_confirmDelete)
+            {
+                <AppButton Secondary class="mr-auto text-rose-600" OnClick="() => _confirmDelete = true" Disabled="@_isSaving">Delete</AppButton>
+            }
+            <AppButton Secondary OnClick="CancelDrawer" Disabled="@_isSaving">Cancel</AppButton>
+            <AppButton Type="submit" Loading="@(_isSaving && !_confirmDelete)" Disabled="@(_isSaving || _confirmDelete)">@(_isEditing ? "Update" : "Save")</AppButton>
+        </footer>
+    </EditForm>
+</AppDrawer>
+
+
+@code {
+    private bool _confirmDelete;
+    private static readonly AppTableColumn<SalaryConfigDto>[] Columns =
+    [
+        new("User Name", x => x.UserName ?? "", x => x.UserName),
+        new("Role", x => x.UserRole ?? "", x => x.UserRole),
+        new("Basic Salary", x => $"\u20B9{x.BasicSalary:N0}", x => x.BasicSalary, RightAligned: true),
+        new("Status", x => x.IsActive ? "Active" : "Inactive", x => x.IsActive,
+            ValueClass: x => x.IsActive ? "text-emerald-600 font-semibold" : "text-muted")
+    ];
+
+    private static readonly AppSelectOption[] Roles =
+    [
+        AppSelectOption.From("", "Select Role", true),
+        AppSelectOption.From(UserRole.Employee.ToFriendlyName(), "Employee"),
+        AppSelectOption.From(UserRole.Manager.ToFriendlyName(), "Manager"),
+        AppSelectOption.From(UserRole.BackOfficeUser.ToFriendlyName(), "Back Office User")
+    ];
+
+    private AppSelectOption[] Users =>
+        [AppSelectOption.From(null, "Select User", true), .. _availableUsers.Select(user => AppSelectOption.From(user.Id, user.Name))];
+
+    private Task CancelDrawer() => _isSaving ? Task.CompletedTask : CloseDrawer();
+
+
+    private List<SalaryConfigDto> _configurations = new();
+    private List<RoleUserDto> _availableUsers = new();
+
+    private bool _isLoading = true;
+    private bool _isSaving = false;
+
+    private bool _isFormOpen = false;
+    private bool _isEditing = false;
+    private Guid _editingId;
+    private string _editUserName = "";
+
+    private string _selectedRole = "";
+
+    private class ConfigFormModel
+    {
+        public Guid? UserId { get; set; }
+        public decimal BasicSalary { get; set; }
+        public bool IsActive { get; set; } = true;
+    }
+
+    private ConfigFormModel _editModel = new();
+
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDataAsync();
+    }
+
+    private async Task LoadDataAsync()
+    {
+        _isLoading = true;
+        StateHasChanged();
+
+        _configurations = await SalaryService.GetConfigurationsAsync();
+
+        _isLoading = false;
+        StateHasChanged();
+    }
+
+    private async Task OnRoleChanged()
+    {
+        _availableUsers.Clear();
+        _editModel.UserId = null;
+        StateHasChanged();
+
+        if (!string.IsNullOrEmpty(_selectedRole))
+        {
+            _availableUsers = await SalaryService.GetUsersByRoleAsync(_selectedRole);
+        }
+        StateHasChanged();
+    }
+
+    private async Task OpenAddForm()
+    {
+        _isEditing = false;
+        _editModel = new ConfigFormModel { IsActive = true };
+        _selectedRole = "";
+
+        _availableUsers.Clear();
+        _isFormOpen = true;
+    }
+
+    private void OpenEditForm(SalaryConfigDto config)
+    {
+        _isEditing = true;
+        _editingId = config.Id;
+        _editUserName = config.UserName;
+
+        _editModel = new ConfigFormModel
+        {
+            UserId = config.UserId,
+            BasicSalary = config.BasicSalary,
+            IsActive = config.IsActive
+        };
+
+        _isFormOpen = true;
+    }
+
+    private Task CloseDrawer()
+    {
+        _isFormOpen = false;
+        _confirmDelete = false;
+        return Task.CompletedTask;
+    }
+
+    private async Task SaveConfig()
+    {
+        if (_editModel.UserId == null || _editModel.UserId == Guid.Empty || _editModel.BasicSalary < 0)
+        {
+            Snackbar.Warning("Please select a user and enter a valid salary.");
+            return;
+        }
+
+        _isSaving = true;
+        StateHasChanged();
+
+        if (_isEditing)
+        {
+            var request = new UpdateSalaryConfigDto
+            {
+                BasicSalary = _editModel.BasicSalary,
+                IsActive = _editModel.IsActive
+            };
+
+            var success = await SalaryService.UpdateConfigurationAsync(_editingId, request);
+            if (success)
+            {
+                Snackbar.Success("Salary updated");
+                await CloseDrawer();
+                await LoadDataAsync();
+            }
+            else
+            {
+                Snackbar.Error("Failed to update salary");
+            }
+        }
+        else
+        {
+            var request = new CreateSalaryConfigDto
+            {
+                UserId = _editModel.UserId.Value,
+                BasicSalary = _editModel.BasicSalary,
+                IsActive = _editModel.IsActive
+            };
+
+            var success = await SalaryService.CreateConfigurationAsync(request);
+            if (success)
+            {
+                Snackbar.Success("Salary configured");
+                await CloseDrawer();
+                await LoadDataAsync();
+            }
+            else
+            {
+                Snackbar.Error("Failed or user already configured");
+            }
+        }
+
+        _isSaving = false;
+        StateHasChanged();
+    }
+
+    private async Task DeleteConfig()
+    {
+        if (_confirmDelete && !_isSaving)
+        {
+            _isSaving = true;
+            StateHasChanged();
+
+            var success = await SalaryService.DeleteConfigurationAsync(_editingId);
+            if (success)
+            {
+                Snackbar.Success("Configuration deleted");
+                await CloseDrawer();
+                await LoadDataAsync();
+            }
+            else
+            {
+                Snackbar.Error("Failed to delete");
+            }
+
+            _isSaving = false;
+            StateHasChanged();
+        }
+    }
+}
+

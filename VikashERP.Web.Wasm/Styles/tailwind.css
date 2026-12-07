@@ -1,0 +1,86 @@
+@import "tailwindcss" source(none);
+
+@source "../**/*.{razor,html,cs,js}";
+@source not "../bin";
+@source not "../obj";
+@source not "../node_modules";
+@source not "../wwwroot/lib";
+@source not "../wwwroot/uploads";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
+  --color-primary: var(--erp-primary);
+  --color-primary-hover: var(--erp-primary-hover);
+}
+
+@theme inline {
+  --color-nav: var(--erp-nav);
+  --color-nav-text: var(--erp-nav-text);
+  --color-nav-muted: var(--erp-nav-muted);
+  --color-nav-divider: var(--erp-nav-divider);
+  --color-nav-selected: var(--erp-nav-selected);
+  --color-secondary: var(--erp-secondary);
+  --color-canvas: var(--erp-canvas);
+  --color-surface: var(--erp-surface);
+  --color-line: var(--erp-line);
+  --color-ink: var(--erp-ink);
+  --color-muted: var(--erp-muted);
+  --color-link: var(--erp-link);
+  --color-success: var(--erp-success);
+  --color-warning: var(--erp-warning);
+  --color-danger: var(--erp-danger);
+  --color-success-text: var(--erp-success-text);
+  --color-warning-text: var(--erp-warning-text);
+  --color-danger-text: var(--erp-danger-text);
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+    --erp-primary: #222221;
+    --erp-primary-hover: #3a3835;
+    --erp-nav: #161616;
+    --erp-nav-text: #f4f2ed;
+    --erp-nav-muted: #bdb9b1;
+    --erp-nav-divider: #353432;
+    --erp-nav-selected: #343432;
+    --erp-secondary: #5b5851;
+    --erp-canvas: #f6f5f2;
+    --erp-surface: #ffffff;
+    --erp-line: #e2ded7;
+    --erp-ink: #191918;
+    --erp-muted: #5e5b56;
+    --erp-link: #383531;
+    --erp-success: #16a34a;
+    --erp-warning: #d97706;
+    --erp-danger: #dc2626;
+    --erp-success-text: #166534;
+    --erp-warning-text: #92400e;
+    --erp-danger-text: #b91c1c;
+  }
+
+  :root.dark {
+    color-scheme: dark;
+    --erp-primary: #696259;
+    --erp-primary-hover: #7b7369;
+    --erp-secondary: #d3cec6;
+    --erp-canvas: #191918;
+    --erp-surface: #242423;
+    --erp-line: #403d39;
+    --erp-ink: #f6f5f2;
+    --erp-muted: #aaa49a;
+    --erp-link: #ede5d6;
+    --erp-success: #86efac;
+    --erp-warning: #fcd34d;
+    --erp-danger: #fca5a5;
+    --erp-success-text: var(--erp-success);
+    --erp-warning-text: var(--erp-warning);
+    --erp-danger-text: var(--erp-danger);
+  }
+
+  body {
+    @apply bg-canvas font-sans text-ink antialiased;
+  }
+}

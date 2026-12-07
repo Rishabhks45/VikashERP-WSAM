@@ -1,0 +1,30 @@
+@if (IsWithinEditWindow)
+{
+    @AdjustButton
+}
+else
+{
+    <AuthorizeView Roles="@WebRoles.Administrators" Context="paymentAccess">
+        <Authorized>
+            @AdjustButton
+        </Authorized>
+        <NotAuthorized>
+            <button type="button" class="drv3-btn drv3-btn-lock" title="Locked" disabled>
+                <AppIcon Name="lock" Size="16" />
+            </button>
+        </NotAuthorized>
+    </AuthorizeView>
+}
+
+@code {
+    [Parameter]
+    public bool IsWithinEditWindow { get; set; }
+
+    [Parameter]
+    public EventCallback OnAdjust { get; set; }
+
+    private RenderFragment AdjustButton => @<button type="button" class="drv3-btn drv3-btn-edit"
+                                                        title="Adjust Payment" @onclick="OnAdjust">
+        <AppIcon Name="edit" Size="16" />
+    </button>;
+}

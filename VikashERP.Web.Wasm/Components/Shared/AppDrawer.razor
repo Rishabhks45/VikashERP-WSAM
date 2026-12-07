@@ -1,0 +1,39 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JavaScript
+
+<dialog @ref="_dialog" aria-label="@Label" aria-modal="true" @onkeydown="HandleKey" @onclick="Close"
+        class="fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full max-w-[27.5rem] overflow-hidden border-l border-line bg-surface p-0 text-ink shadow-xl backdrop:bg-black/50">
+    @if (Open)
+    {
+        <div class="h-full overflow-y-auto overscroll-contain" @onclick:stopPropagation="true">
+            @ChildContent
+        </div>
+    }
+</dialog>
+
+@code {
+    [Parameter] public bool Open { get; set; }
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private ElementReference _dialog;
+    private IJSObjectReference? _module;
+    private bool _browserOpen;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_browserOpen == Open) return;
+        _module ??= await JavaScript.InvokeAsync<IJSObjectReference>("import", "./js/dialog.js");
+        await _module.InvokeVoidAsync("setOpen", _dialog, Open);
+        _browserOpen = Open;
+    }
+
+    private Task Close() => OnClose.InvokeAsync();
+    private Task HandleKey(KeyboardEventArgs e) => e.Key == "Escape" ? Close() : Task.CompletedTask;
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_module is not null) await _module.DisposeAsync();
+    }
+}

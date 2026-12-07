@@ -1,0 +1,153 @@
+@page "/godown-dashboard"
+@using VikashERP.Web.Wasm.Models
+@using VikashERP.Web.Wasm.Services.Interfaces
+@inject IInventoryWebService InventoryService
+@inject INotificationService Snackbar
+
+<div class="mb-8 grid gap-4 text-ink">
+    <header class="erp-page-heading flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
+        <div><h1 class="text-xl font-bold">Live Inventory</h1>
+        <p class="mt-1 text-sm text-muted">Real-time tracking, godown ledger, and stock alerts</p></div>
+        <AppButton OnClick="LoadData" Loading="@isLoading">Refresh Data</AppButton>
+    </header>
+
+    @if (isLoading)
+    {
+        <AppSummarySkeleton />
+    }
+    else
+    {
+        <AppGrid Class="grid-cols-2 gap-2.5 lg:grid-cols-4" role="region" aria-label="Stock summary">
+        @foreach (var metric in Metrics)
+        {
+            <div class="flex items-center gap-2 rounded-lg border border-line bg-surface p-3">
+                <AppIcon Name="@metric.Icon" />
+                <div><p class="text-xs text-muted">@metric.Label</p>
+                     <strong class="text-base tabular-nums">@(isLoading ? "…" : metric.Count.ToString("N0"))</strong></div>
+            </div>
+        }
+        </AppGrid>
+    }
+
+    <AppTable TItem="GodownStockDto" Items="@GetFilteredItems().ToArray()" Columns="@StockColumns"
+              Label="Godown Stock" SearchPlaceholder="Search products, sizes or categories..." Loading="@isLoading"
+              ResetPageKey="@((activeTabIndex, statusFilter))" EmptyMessage="No products found matching these filters.">
+        <Filters>
+            <div class="grid gap-1 text-sm font-medium">
+                <label for="godown-category">Category</label>
+                <AppSelect TValue="int" id="godown-category" @bind-Value="activeTabIndex" Options="@CategoryOptions" />
+            </div>
+            <div class="grid gap-1 text-sm font-medium">
+                <label for="godown-status">Stock Status</label>
+                <AppSelect TValue="string" id="godown-status" @bind-Value="statusFilter" Options="@StatusOptions" />
+            </div>
+        </Filters>
+    </AppTable>
+</div>
+
+
+@code {
+    private (string Label, string Icon, int Count)[] Metrics =>
+    [
+        ("Total Items", "box", stockList.Count),
+        ("Healthy Stock", "check-circle", stockList.Count(x => x.StockStatus == "In Stock")),
+        ("Low Stock Alerts", "warning", stockList.Count(x => x.StockStatus == "Low Stock")),
+        ("Out of Stock", "info", stockList.Count(x => x.StockStatus == "Out of Stock"))
+    ];
+
+    private static readonly AppSelectOption[] StatusOptions =
+    [
+        AppSelectOption.From("All", "All Statuses"),
+        AppSelectOption.From("In Stock", "In Stock"),
+        AppSelectOption.From("Low Stock", "Low Stock"),
+        AppSelectOption.From("Out of Stock", "Out of Stock")
+    ];
+
+    private AppSelectOption[] CategoryOptions =>
+        [AppSelectOption.From(0, "All Categories"), .. categories.Select((category, i) => AppSelectOption.From(i + 1, category))];
+
+    private static readonly AppTableColumn<GodownStockDto>[] StockColumns =
+    [
+        new("Category", x => x.CategoryName ?? "", x => x.CategoryName),
+        new("Product", x => x.ProductName ?? "", x => x.ProductName),
+        new("Size", x => x.Size ?? "", x => x.Size),
+        new("Thickness", x => x.Thickness ?? "", x => x.Thickness),
+        new("Current Stock", x => x.CategoryName == "Cosmetic" ? $"{x.RunningPcs:N0} Pcs" : $"{x.RunningWeightKg:N2} Kg",
+            x => x.CategoryName == "Cosmetic" ? (decimal)x.RunningPcs : (decimal)x.RunningWeightKg, RightAligned: true),
+        new("Status", x => x.StockStatus ?? "", x => x.StockStatus, ValueClass: x => x.StockStatus switch
+        {
+            "In Stock" => "text-emerald-600 font-semibold",
+            "Low Stock" => "text-amber-600 font-semibold",
+            _ => "text-rose-600 font-semibold"
+        })
+    ];
+
+
+
+    private bool isLoading = true;
+    private List<GodownStockDto> stockList = new();
+    private string statusFilter = "All";
+    private int activeTabIndex = 0;
+    private List<string> categories = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        isLoading = true;
+        StateHasChanged();
+
+        try
+        {
+            stockList = await InventoryService.GetGodownStockAsync();
+            stockList = stockList
+                .OrderBy(x => x.CategoryName)
+                .ThenBy(x => x.ProductName)
+                .ThenBy(x => x.Size)
+                .ThenBy(x => x.Thickness)
+                .ToList();
+
+            categories = stockList
+                .Where(x => !string.IsNullOrEmpty(x.CategoryName))
+                .Select(x => x.CategoryName)
+                .Distinct()
+                .OrderBy(x => x)
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            stockList = new();
+            categories = new();
+            activeTabIndex = 0;
+            Snackbar.Error($"Failed to load stock: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private IEnumerable<GodownStockDto> GetFilteredItems()
+    {
+        var query = stockList.AsEnumerable();
+
+        // Apply Tab Filter
+        if (activeTabIndex > 0 && activeTabIndex <= categories.Count)
+        {
+            var selectedCategory = categories[activeTabIndex - 1];
+            query = query.Where(x => x.CategoryName == selectedCategory);
+        }
+
+        // Apply Status Filter
+        if (statusFilter != "All")
+        {
+            query = query.Where(x => x.StockStatus == statusFilter);
+        }
+
+        return query;
+    }
+}

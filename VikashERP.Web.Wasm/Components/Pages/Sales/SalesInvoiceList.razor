@@ -1,0 +1,158 @@
+@page "/sales"
+@using VikashERP.SharedKernel.Enums
+@using VikashERP.Web.Wasm.Components.Shared
+@using VikashERP.Web.Wasm.Models
+@using VikashERP.Web.Wasm.Services
+@inject ISalesWebService SalesService
+@inject VikashERP.Web.Wasm.Services.Interfaces.ITimezoneService TimezoneService
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+
+<PageTitle>Sales & Billing</PageTitle>
+
+<section class="sales-register grid min-w-0 gap-4">
+    <header class="erp-page-heading flex flex-wrap items-start justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-semibold text-ink">Sales Invoices</h1>
+
+        </div>
+        <a class="sales-new inline-flex min-h-10 items-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-primary" href="/sales/create">
+            <AppIcon Name="plus" /> New Invoice
+        </a>
+    </header>
+
+    @if (!_isLoading && !_loadFailed)
+    {
+        <dl class="sales-metrics m-0 grid grid-cols-2 overflow-hidden rounded-md border border-line bg-surface sm:grid-cols-4">
+            <div class="px-3 py-2.5 sm:px-4"><dt class="text-xs font-medium text-muted">Today’s sales</dt><dd class="m-0 mt-0.5 text-lg font-semibold tabular-nums text-ink">₹@TodaySales.ToString("N0")</dd></div>
+            <div class="px-3 py-2.5 sm:px-4"><dt class="text-xs font-medium text-muted">This month</dt><dd class="m-0 mt-0.5 text-lg font-semibold tabular-nums text-ink">₹@TotalMonthlySales.ToString("N0")</dd></div>
+            <div class="px-3 py-2.5 sm:px-4"><dt class="text-xs font-medium text-muted">Invoices</dt><dd class="m-0 mt-0.5 text-lg font-semibold tabular-nums text-ink">@_invoices.Count</dd></div>
+            <div class="px-3 py-2.5 sm:px-4"><dt class="text-xs font-medium text-muted">Approval status</dt>
+                <dd class="m-0 mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-sm tabular-nums text-ink">
+                    <span><strong>@CountStatus(SalesInvoiceStatus.Approved)</strong> approved</span>
+                    <span><strong>@CountStatus(SalesInvoiceStatus.Draft)</strong> draft</span>
+                </dd>
+            </div>
+        </dl>
+    }
+
+    <div role="group" aria-label="Filter invoices by status" class="sales-status flex flex-wrap gap-x-4 border-b border-line">
+        <button type="button" aria-pressed="@Pressed(null)" @onclick="@(() => _status = null)">All invoices</button>
+        <button type="button" aria-pressed="@Pressed(SalesInvoiceStatus.Approved)" @onclick="@(() => _status = SalesInvoiceStatus.Approved)">Approved</button>
+        <button type="button" aria-pressed="@Pressed(SalesInvoiceStatus.Draft)" @onclick="@(() => _status = SalesInvoiceStatus.Draft)">Draft</button>
+        <button type="button" aria-pressed="@Pressed(SalesInvoiceStatus.Cancelled)" @onclick="@(() => _status = SalesInvoiceStatus.Cancelled)">Cancelled</button>
+    </div>
+
+    @if (_loadFailed)
+    {
+        <p role="alert" class="rounded-md border border-line bg-surface p-4 text-sm text-ink">Could not load sales invoices. Use Refresh to retry.</p>
+    }
+
+    <AppTable TItem="InvoiceListDto" Label="Sales invoices" Items="@FilteredInvoices"
+              Columns="@InvoiceColumns" Loading="@_isLoading" OnRefresh="LoadDataAsync" ResetPageKey="@FilterScope"
+              SearchLabel="Search invoices" SearchPlaceholder="Invoice number or customer" EmptyMessage="@(_loadFailed ? "Invoices are unavailable." : "No matching invoices.")">
+        <Filters>
+            <div class="grid gap-1 text-sm font-medium"><span>From date</span>
+                <AppDatePicker class="@FieldClass" @bind-Value="_from" aria-invalid="@(InvalidDateRange ? "true" : "false")"  aria-label="From date" />
+            </div>
+            <div class="grid gap-1 text-sm font-medium"><span>To date</span>
+                <AppDatePicker class="@FieldClass" @bind-Value="_to" aria-invalid="@(InvalidDateRange ? "true" : "false")"  aria-label="To date" />
+            </div>
+            <AppButton Secondary OnClick="ClearDates">Clear dates</AppButton>
+            @if (InvalidDateRange)
+            {
+                <p role="alert" class="basis-full text-sm text-muted">To date must be on or after From date.</p>
+            }
+        </Filters>
+        <Actions Context="invoice">
+            @{
+                var detailUrl = $"/sales/print/{invoice.Id}";
+            }
+            <a class="@ActionClass" href="@detailUrl" aria-label="@($"View {invoice.InvoiceNumber}")">View</a>
+            <a class="@ActionClass" href="@detailUrl" aria-label="@($"Print {invoice.InvoiceNumber}")">Print</a>
+            @if (invoice.Status == SalesInvoiceStatus.Draft)
+            {
+                <a class="@ActionClass" href="@($"/sales/create?draftId={invoice.Id}")" aria-label="@($"Edit {invoice.InvoiceNumber}")">Edit</a>
+            }
+        </Actions>
+    </AppTable>
+</section>
+
+@code {
+    private const string FieldClass = "rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary";
+    private const string ActionClass = "inline-flex min-h-9 items-center rounded px-1.5 font-medium text-link hover:underline focus-visible:outline-2 focus-visible:outline-primary";
+    private object FilterScope => (_status, _from, _to);
+
+    private List<InvoiceListDto> _invoices = [];
+    private SalesInvoiceStatus? _status;
+    private DateTime? _from = DateTime.Today;
+    private DateTime? _to = DateTime.Today;
+    private bool _isLoading = true;
+    private bool _loadFailed;
+
+    private decimal TotalMonthlySales => _invoices
+        .Where(i =>
+        {
+            var local = TimezoneService.GetUserTime(i.InvoiceDate);
+            return local.Year == DateTime.Today.Year && local.Month == DateTime.Today.Month;
+        })
+        .Sum(i => i.TotalAmount);
+
+    private decimal TodaySales => _invoices
+        .Where(i => TimezoneService.GetUserTime(i.InvoiceDate).Date == DateTime.Today.Date)
+        .Sum(i => i.TotalAmount);
+
+    private int CountStatus(SalesInvoiceStatus status) => _invoices.Count(i => i.Status == status);
+    private string Pressed(SalesInvoiceStatus? status) => _status == status ? "true" : "false";
+
+    private IReadOnlyList<AppTableColumn<InvoiceListDto>> InvoiceColumns =>
+    [
+        new("Date", x => TimezoneService.FormatDate(x.InvoiceDate), x => x.InvoiceDate),
+        new("Invoice No", x => x.InvoiceNumber, x => x.InvoiceNumber),
+        new("Customer", x => x.CustomerName ?? "", x => x.CustomerName),
+        new("Amount", x => $"₹{x.TotalAmount:N2}", x => x.TotalAmount, RightAligned: true),
+        new("Status", x => x.Status.ToString(), x => x.Status, ValueClass: x => StatusClass(x.Status))
+    ];
+
+    private static string StatusClass(SalesInvoiceStatus status) => status switch
+    {
+        SalesInvoiceStatus.Approved => "sales-status-value text-success-text",
+        SalesInvoiceStatus.Draft => "sales-status-value text-warning-text",
+        SalesInvoiceStatus.Cancelled => "sales-status-value text-danger-text",
+        _ => "sales-status-value text-muted"
+    };
+
+    private bool InvalidDateRange => _from.HasValue && _to.HasValue && _from.Value.Date > _to.Value.Date;
+
+    private IReadOnlyList<InvoiceListDto> FilteredInvoices => InvalidDateRange ? [] : _invoices
+        .Where(invoice =>
+        {
+            if (_status.HasValue && invoice.Status != _status.Value)
+                return false;
+            var date = TimezoneService.GetUserTime(invoice.InvoiceDate).Date;
+            return (!_from.HasValue || date >= _from.Value.Date) &&
+                (!_to.HasValue || date <= _to.Value.Date);
+        }).ToArray();
+
+    protected override Task OnInitializedAsync() => LoadDataAsync();
+
+    private void ClearDates() => (_from, _to) = (null, null);
+
+    private async Task LoadDataAsync()
+    {
+        _isLoading = true;
+        _loadFailed = false;
+        try
+        {
+            _invoices = await SalesService.GetInvoicesAsync();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or System.Text.Json.JsonException)
+        {
+            _invoices = [];
+            _loadFailed = true;
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+}

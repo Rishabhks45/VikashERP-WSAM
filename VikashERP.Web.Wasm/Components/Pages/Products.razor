@@ -1,0 +1,255 @@
+@page "/products"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using VikashERP.Web.Wasm.Models
+@inject IProductWebService ProductService
+@inject INotificationService Notification
+@inject IJSRuntime JS
+
+<PageTitle>Product Catalog</PageTitle>
+
+<section class="space-y-3">
+    <PageHeader Title="Product Catalog" Section="Master Data" Description="Manage products, variants and unit conversion rules.">
+        <Actions>
+        <a href="products/add" class="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-hover focus-visible:ring-2 focus-visible:ring-primary"><AppIcon Name="plus" /> New product</a>
+        </Actions>
+    </PageHeader>
+
+    <div class="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-busy="@_isLoading.ToString().ToLowerInvariant()">
+        @foreach (var metric in Metrics)
+        {
+            <div class="rounded-lg border border-line bg-surface p-4">
+                <div class="text-sm font-medium text-muted">@metric.Label</div>
+                @if (_isLoading)
+                {
+                    <AppSkeleton Class="mt-1 h-7 w-14" />
+                }
+                else
+                {
+                    <div class="mt-1 text-xl font-semibold tabular-nums text-ink">@(_loadFailed ? "-" : metric.Value.ToString())</div>
+                }
+            </div>
+        }
+    </div>
+
+    <div class="rounded-lg border border-line bg-surface">
+        <div class="border-b border-line p-2.5">
+            <label for="products-search" class="sr-only">Search products</label>
+            <input id="products-search" type="search" placeholder="Search name or category" value="@_searchQuery" @oninput="SearchChanged"
+                   class="block min-h-9 w-full rounded-md border border-line px-3 text-sm focus-visible:ring-2 focus-visible:ring-primary" />
+        </div>
+
+        @if (_loadFailed)
+        {
+            <div role="alert" class="space-y-2 p-4 text-sm text-red-700 dark:text-red-300">
+                <div>Products could not be loaded.</div>
+                <button type="button" class="@PagerButton" @onclick="LoadProductsAsync">Try again</button>
+            </div>
+        }
+        else
+        {
+            <div class="overflow-x-auto">
+                <table aria-label="Products" aria-busy="@_isLoading.ToString().ToLowerInvariant()" class="erp-table min-w-full text-left text-sm">
+                    <thead class="bg-canvas text-ink">
+                        <tr>
+                            <th scope="col" aria-sort="@SortState("name")" class="px-3"><button type="button" class="@SortButton" @onclick='() => SortBy("name")'>Product name @SortArrow("name")</button></th>
+                            <th scope="col" aria-sort="@SortState("category")" class="px-3"><button type="button" class="@SortButton" @onclick='() => SortBy("category")'>Category @SortArrow("category")</button></th>
+                            <th scope="col" aria-sort="@SortState("variants")" class="px-3 text-right"><button type="button" class="@SortButton" @onclick='() => SortBy("variants")'>Variants @SortArrow("variants")</button></th>
+                            <th scope="col" class="px-3">Status</th>
+                            <th scope="col" class="px-3 text-right">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-line dark:divide-slate-800">
+                        @if (_isLoading)
+                        {
+                            @for (var row = 0; row < 5; row++)
+                            {
+                                <tr aria-hidden="true">
+                                    <td class="min-w-32 p-3"><AppSkeleton Class="h-4 w-24" /></td>
+                                    <td class="p-3"><AppSkeleton Class="h-4 w-20" /></td>
+                                    <td class="p-3"><AppSkeleton Class="ml-auto h-4 w-8" /></td>
+                                    <td class="p-3"><AppSkeleton Class="h-6 w-14 rounded-full" /></td>
+                                    <td class="p-3"><AppSkeleton Class="ml-auto h-5 w-20" /></td>
+                                </tr>
+                            }
+                        }
+                        else if (FilteredProducts.Count == 0)
+                        {
+                            <tr><td colspan="5" class="p-4 text-muted">@(ProductList.Count == 0 ?"No products have been added." :"No products match this search.")</td></tr>
+                        }
+                        else
+                        {
+                            @foreach (var product in VisibleProducts)
+                            {
+                                <tr @key="product.Id" class="text-ink hover:bg-canvas">
+                                    <th scope="row" class="min-w-32 p-3 font-semibold">@product.Name</th>
+                                    <td class="p-3">@product.CategoryName</td>
+                                    <td class="p-3 text-right tabular-nums">@product.TotalVariants</td>
+                                    <td class="p-3">
+                                        <span class="@(product.IsActive ? ActiveBadge : InactiveBadge)">@(product.IsActive ?"Active" :"Inactive")</span>
+                                    </td>
+                                    <td class="whitespace-nowrap px-3 text-right">
+                                        <a href="@($"products/edit/{product.Id}")" aria-label="@($"Edit {product.Name}")" class="inline-flex min-h-11 items-center px-2 font-medium text-link hover:underline">Edit</a>
+                                        <button type="button" disabled="@(_deletingId.HasValue)" aria-label="@($"Delete {product.Name}")" class="min-h-11 px-2 font-medium text-red-700 hover:underline disabled:opacity-50 dark:text-red-300" @onclick="() => DeleteProductAsync(product)">
+                                            @(_deletingId == product.Id ?"Deleting…" :"Delete")
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        @if (_isLoading)
+        {
+            <div class="flex flex-wrap items-center justify-between gap-2 border-t border-line p-3" aria-hidden="true">
+                <AppSkeleton Class="h-11 w-24" />
+                <AppSkeleton Class="h-4 w-28" />
+                <AppSkeleton Class="h-11 w-36" />
+            </div>
+        }
+        else if (!_loadFailed && FilteredProducts.Count > 0)
+        {
+            <nav aria-label="Product pages" class="flex flex-wrap items-center justify-between gap-2 border-t border-line p-3 text-sm text-ink">
+                <div for="products-page-size" class="flex items-center gap-2">
+                    Rows
+                    @{
+                        var selectOptions1 = new List<AppSelectOption>();
+                        selectOptions1.Add(AppSelectOption.From("10","10"));
+                        selectOptions1.Add(AppSelectOption.From("25","25"));
+                        selectOptions1.Add(AppSelectOption.From("50","50"));
+                        selectOptions1.Add(AppSelectOption.From("100","100"));
+                    }
+                    <AppSelect id="products-page-size" class="min-h-11 rounded-md border border-line px-2" @bind-Value:get="_pageSize" @bind-Value:set="PageSizeChanged" Options="@selectOptions1" />
+</div>
+                <span aria-live="polite">@((CurrentPage - 1) * _pageSize + 1)–@Math.Min(CurrentPage * _pageSize, FilteredProducts.Count) of @FilteredProducts.Count</span>
+                <div class="flex gap-2">
+                    <button type="button" class="@PagerButton" disabled="@(CurrentPage <= 1)" @onclick="() => _page = CurrentPage - 1">Previous</button>
+                    <button type="button" class="@PagerButton" disabled="@(CurrentPage >= PageCount)" @onclick="() => _page = CurrentPage + 1">Next</button>
+                </div>
+            </nav>
+        }
+    </div>
+</section>
+
+@code {
+    private const string SortButton ="min-h-11 text-left font-semibold hover:underline focus-visible:ring-2 focus-visible:ring-primary";
+    private const string PagerButton ="min-h-11 rounded-md border border-line px-3 font-medium hover:bg-canvas focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-45";
+    private const string ActiveBadge ="rounded-full bg-green-100 px-2 py-1 text-xs font-medium text-green-800 dark:bg-green-950 dark:text-green-200";
+    private const string InactiveBadge ="rounded-full bg-canvas px-2 py-1 text-xs font-medium text-ink";
+    private string _searchQuery = string.Empty;
+    private bool _isLoading = true;
+    private bool _loadFailed;
+    private Guid? _deletingId;
+    private string _sortBy = string.Empty;
+    private bool _descending;
+    private int _page = 1;
+    private int _pageSize = 10;
+    private List<ProductListDto> ProductList = new();
+    private List<ProductListDto> FilteredProducts = new();
+
+    private (string Label, int Value)[] Metrics =>
+    [
+        ("Total products", ProductList.Count),
+        ("Active products", ProductList.Count(p => p.IsActive)),
+        ("Total variants", ProductList.Sum(p => p.TotalVariants))
+    ];
+
+    private int PageCount => Math.Max(1, (FilteredProducts.Count + _pageSize - 1) / _pageSize);
+    private int CurrentPage => Math.Min(_page, PageCount);
+    private IEnumerable<ProductListDto> VisibleProducts => FilteredProducts.Skip((CurrentPage - 1) * _pageSize).Take(_pageSize);
+    private string SortState(string key) => _sortBy != key ?"none" : _descending ?"descending" :"ascending";
+    private string SortArrow(string key) => _sortBy != key ? string.Empty : _descending ?"↓" :"↑";
+
+    protected override Task OnInitializedAsync() => LoadProductsAsync();
+
+    private async Task LoadProductsAsync()
+    {
+        _isLoading = true;
+        _loadFailed = false;
+        try
+        {
+            ProductList = await ProductService.GetProductsAsync();
+            ApplyFilters();
+        }
+        catch (HttpRequestException) { ShowLoadFailure(); }
+        catch (TaskCanceledException) { ShowLoadFailure(); }
+        catch (System.Text.Json.JsonException) { ShowLoadFailure(); }
+        finally { _isLoading = false; }
+    }
+
+    private void ShowLoadFailure()
+    {
+        _loadFailed = true;
+        Notification.Error("Products could not be loaded.");
+    }
+
+    private void ApplyFilters()
+    {
+        IEnumerable<ProductListDto> list = ProductList;
+        if (!string.IsNullOrWhiteSpace(_searchQuery))
+            list = list.Where(p => p.Name.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase) || p.CategoryName.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase));
+
+        list = (_sortBy, _descending) switch
+        {
+            ("name", false) => list.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase),
+            ("name", true) => list.OrderByDescending(p => p.Name, StringComparer.OrdinalIgnoreCase),
+            ("category", false) => list.OrderBy(p => p.CategoryName, StringComparer.OrdinalIgnoreCase),
+            ("category", true) => list.OrderByDescending(p => p.CategoryName, StringComparer.OrdinalIgnoreCase),
+            ("variants", false) => list.OrderBy(p => p.TotalVariants),
+            ("variants", true) => list.OrderByDescending(p => p.TotalVariants),
+            _ => list
+        };
+        FilteredProducts = list.ToList();
+    }
+
+    private void SearchChanged(ChangeEventArgs e)
+    {
+        _searchQuery = e.Value?.ToString() ?? string.Empty;
+        _page = 1;
+        ApplyFilters();
+    }
+
+    private void PageSizeChanged(int size)
+    {
+        if (size is 10 or 25 or 50 or 100)
+        {
+            _pageSize = size;
+            _page = 1;
+        }
+    }
+
+    private void SortBy(string key)
+    {
+        _descending = _sortBy == key && !_descending;
+        _sortBy = key;
+        _page = 1;
+        ApplyFilters();
+    }
+
+    private async Task DeleteProductAsync(ProductListDto product)
+    {
+        if (_deletingId.HasValue)
+            return;
+
+        _deletingId = product.Id;
+        try
+        {
+            if (!await JS.InvokeAsync<bool>("confirm", $"Delete {product.Name}?"))
+                return;
+            if (await ProductService.DeleteProductAsync(product.Id))
+            {
+                Notification.Success("Product deleted.");
+                await LoadProductsAsync();
+                _page = CurrentPage;
+            }
+            else
+                Notification.Error("Failed to delete product.");
+        }
+        catch (HttpRequestException) { Notification.Error("Failed to delete product."); }
+        catch (TaskCanceledException) { Notification.Error("Delete request timed out. Refresh before retrying."); }
+        catch (JSException) { Notification.Error("The confirmation could not be opened."); }
+        finally { _deletingId = null; }
+    }
+}

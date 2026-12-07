@@ -1,0 +1,255 @@
+@using VikashERP.Web.Wasm.Models
+@inject INotificationService Snackbar
+
+<div class="dashboard-page flex flex-col gap-3">
+    <div class="erp-page-heading dashboard-header flex flex-row flex-wrap gap-2 items-start justify-between">
+        <div class="flex flex-col gap-0">
+            <h1 class="text-xl font-bold">Manager Dashboard</h1>
+            <p class="dashboard-subtitle text-sm">
+                Operations monitoring, material dispatches, stock alerts, and team approvals.
+            </p>
+        </div>
+
+        <div class="dashboard-header-actions flex flex-row flex-wrap gap-2 items-center">
+            <AppButton Disabled="true" Secondary="true"><AppIcon Name="truck" Size="16" />
+                Dispatch Status
+            </AppButton>
+            <AppButton Disabled="true"><AppIcon Name="plus" Size="16" />
+                Assign Task
+            </AppButton>
+        </div>
+    </div>
+
+    <div class="dashboard-kpis grid grid-cols-12 gap-2">
+        @foreach (var metric in Metrics)
+        {
+            <div class="min-w-0 col-span-12 sm:col-span-6 lg:col-span-3">
+                <div class="dashboard-kpi">
+                    <div class="@($"dashboard-kpi-icon {metric.IconClass}")">
+                        <AppIcon Name="@metric.Icon" />
+                    </div>
+                    <div class="dashboard-kpi-body flex flex-col gap-0">
+                        <span class="text-xs">@metric.Label</span>
+                        <strong class="text-xl font-bold">@metric.Value</strong>
+                        <span class="@($"{metric.TrendClass} text-xs ")">@metric.Trend</span>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="dashboard-grid grid grid-cols-12 gap-2">
+        <!-- Pending Approvals & Tasks (Interactive) -->
+        <div class="min-w-0 col-span-12 lg:col-span-8">
+            <div class="dashboard-panel dashboard-panel-wide">
+                <div class="dashboard-panel-header flex flex-row flex-wrap gap-2 items-start justify-between">
+                    <div class="flex flex-col gap-0">
+                        <h2 class="text-lg font-semibold">Pending Team Approvals</h2>
+                        <span class="text-xs">Requests requiring your action</span>
+                    </div>
+                    <span class="inline-flex w-fit items-center rounded-full border border-line px-2 py-0.5 text-xs font-semibold chip-warning">Action Required</span>
+                </div>
+
+                <div class="mt-2 flex flex-col gap-2" style="max-height: 340px; overflow-y: auto;">
+                    @if (Approvals.Count == 0)
+                    {
+                        <div class="py-6 flex flex-col gap-2 items-center">
+                            <AppIcon Name="check-circle" Size="28" />
+                            <p class="mt-2">All caught up! No pending approvals.</p>
+                        </div>
+                    }
+                    else
+                    {
+                        @foreach (var req in Approvals)
+                        {
+                            <div class="pa-3 mb-2" style="border-radius: 8px; border: 1px solid var(--erp-line);">
+                                <div class="grid grid-cols-12 gap-2 items-center">
+                                    <div class="min-w-0 col-span-12 sm:col-span-8">
+                                        <div class="flex flex-col gap-0">
+                                            <div class="flex flex-row flex-wrap gap-2 items-center">
+                                                <p class="text-sm font-semibold text-primary">@req.Id</p>
+                                                <span class="@($"inline-flex w-fit items-center rounded-full border border-line px-2 py-0.5 text-xs font-semibold {req.CategoryClass}")" style="font-weight: 700;">@req.Category</span>
+                                            </div>
+                                            <p class="mt-1 text-sm" style="font-weight: 600;">@req.Title</p>
+                                            <span class="text-xs text-muted">Requested by @req.RequestedBy on @req.Date.ToShortDateString()</span>
+                                        </div>
+                                    </div>
+                                    <div class="min-w-0 col-span-12 sm:col-span-4">
+                                        <div class="flex flex-row flex-wrap gap-2 justify-end">
+                                            <AppButton OnClick="@(() => HandleApproval(req.Id, false))" Secondary="true">Reject</AppButton>
+                                            <AppButton OnClick="@(() => HandleApproval(req.Id, true))">Approve</AppButton>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+        </div>
+
+        <!-- Dispatch Queue -->
+        <div class="min-w-0 col-span-12 lg:col-span-4">
+            <div class="dashboard-panel">
+                <div class="dashboard-panel-header flex flex-row flex-wrap gap-2 items-start justify-between">
+                    <div class="flex flex-col gap-0">
+                        <h2 class="text-lg font-semibold">Dispatch Queue</h2>
+                        <span class="text-xs">Loads waiting for movement</span>
+                    </div>
+                    <AppIcon Name="truck" Class="dashboard-panel-icon" />
+                </div>
+
+                <div class="dispatch-list flex flex-col gap-2">
+                    @foreach (var dispatch in Dispatches)
+                    {
+                        <div class="dispatch-item">
+                            <div class="flex flex-col gap-0">
+                                <p class="text-sm font-semibold">@dispatch.Vehicle</p>
+                                <span class="text-xs">@dispatch.Customer</span>
+                            </div>
+                            <span class="@($"inline-flex w-fit items-center rounded-full border border-line px-2 py-0.5 text-xs font-semibold {dispatch.StatusClass}")">@dispatch.Status</span>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <!-- Low Stock Alerts -->
+        <div class="min-w-0 col-span-12 lg:col-span-4">
+            <div class="dashboard-panel">
+                <div class="dashboard-panel-header flex flex-row flex-wrap gap-2 items-start justify-between">
+                    <div class="flex flex-col gap-0">
+                        <h2 class="text-lg font-semibold">Low Stock Alerts</h2>
+                        <span class="text-xs">Materials below safe level</span>
+                    </div>
+                    <AppIcon Name="warning" Class="dashboard-panel-icon warning" />
+                </div>
+
+                <div class="stock-list flex flex-col gap-0">
+                    @foreach (var stock in LowStock)
+                    {
+                        <div class="stock-row">
+                            <div class="flex flex-col gap-0">
+                                <p class="text-sm font-semibold">@stock.Material</p>
+                                <span class="text-xs">@stock.Location</span>
+                            </div>
+                            <progress class="stock-progress h-1.5 w-full accent-primary" max="100" value="@stock.Percent" aria-label="@stock.Material"></progress>
+                            <span class="stock-count text-xs">@stock.Quantity</span>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <!-- Recent Billing / Invoice overview -->
+        <div class="min-w-0 col-span-12 lg:col-span-8">
+            <div class="dashboard-panel dashboard-panel-wide">
+                <div class="dashboard-panel-header flex flex-row flex-wrap gap-2 items-start justify-between">
+                    <div class="flex flex-col gap-0">
+                        <h2 class="text-lg font-semibold">Recent Billing</h2>
+                        <span class="text-xs">Latest invoices generated</span>
+                    </div>
+                    <AppButton Disabled="true" Secondary="true"><AppIcon Name="arrow-right" Size="16" />View all</AppButton>
+                </div>
+
+                <div class="overflow-x-auto" role="region" aria-label="Recent invoices" tabindex="0"><table class="erp-table w-full min-w-[30rem] text-left text-sm">
+                    <thead class="bg-canvas text-muted"><tr>
+                        <th class="px-3 py-2 font-semibold" scope="col">Invoice</th>
+                        <th class="px-3 py-2 font-semibold" scope="col">Customer</th>
+                        <th class="px-3 py-2 font-semibold" scope="col">Amount</th>
+                        <th class="px-3 py-2 font-semibold" scope="col">Status</th>
+                    </tr></thead>
+                    <tbody class="divide-y divide-line">
+                        @foreach (var invoice in Invoices)
+                        {
+                            <tr class="hover:bg-canvas">
+                        <td class="px-3 py-2">@invoice.Number</td>
+                        <td class="px-3 py-2">@invoice.Customer</td>
+                        <td class="px-3 py-2">
+                            <p class="invoice-amount text-sm">@invoice.Amount</p>
+                        </td>
+                        <td class="px-3 py-2">
+                            <span class="@($"inline-flex w-fit items-center rounded-full border border-line px-2 py-0.5 text-xs font-semibold {invoice.StatusClass}")">@invoice.Status</span>
+                        </td>
+                    </tr>
+                        }
+                    </tbody>
+                </table></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private static readonly Metric[] Metrics =
+    [
+        new("Today's Sale", "Rs 3.12L", "+8.4% from yesterday", "wallet", "accent-green", "trend-up"),
+        new("Pending Loads", "9 Vehicles", "5 ready for dispatch", "truck", "accent-blue", "trend-neutral"),
+        new("Low Stock", "14 Items", "3 critical materials", "box", "accent-amber", "trend-alert"),
+        new("Pending Approvals", "4 Requests", "Requires your attention", "invoice", "accent-red", "trend-down")
+    ];
+
+    private static readonly DispatchItem[] Dispatches =
+    [
+        new("JH 05 CK 2841", "Mahadev Traders", "Loading", "chip-info"),
+        new("JH 01 DP 7712", "Sinha Steel Works", "Ready", "chip-success"),
+        new("WB 23 AT 9011", "Eastern Fabricators", "Hold", "chip-warning"),
+        new("JH 09 BA 1190", "Om Construction", "Transit", "chip-info")
+    ];
+
+    private static readonly StockItem[] LowStock =
+    [
+        new("GI Pipe 1 inch 2mm", "Main Godown", 22, "118 pcs"),
+        new("MS Angle 40x40", "Warehouse B", 34, "256 kg"),
+        new("Flat Bar 25mm", "Main Godown", 18, "74 pcs"),
+        new("TMT 12mm", "Yard Stock", 41, "1.2 t")
+    ];
+
+    private static readonly InvoiceItem[] Invoices =
+    [
+        new("INV-2026-0142", "Sinha Steel Works", "Rs 1,42,800", "Paid", "chip-success"),
+        new("INV-2026-0141", "Mahadev Traders", "Rs 87,450", "Partial", "chip-warning"),
+        new("INV-2026-0140", "Om Construction", "Rs 2,18,300", "Due", "chip-danger"),
+        new("INV-2026-0139", "Eastern Fabricators", "Rs 64,920", "Paid", "chip-success")
+    ];
+
+    private List<ApprovalRequest> Approvals = new()
+    {
+        new("REQ-8012", "Leave Request", "Rajesh Kumar (Employee) - Casual Leave for 2 Days (19-20 Jun)", "Rajesh Kumar", DateTime.Now, "chip-info"),
+        new("REQ-8013", "Credit Limit", "Increase Credit Limit for Sinha Steel Works to ₹6,00,000", "Sinha Steel", DateTime.Now.AddDays(-1), "chip-warning"),
+        new("REQ-8014", "Attendance Correction", "Amit Singh (Driver) - Overtime correction (4 Hours, 15 Jun)", "Amit Singh", DateTime.Now.AddDays(-1), "chip-info"),
+        new("REQ-8015", "Expense Reimbursement", "Reimbursement request for Godown fuel: ₹3,200", "Godown Staff", DateTime.Now.AddDays(-2), "chip-success")
+    };
+
+    private void HandleApproval(string id, bool approved)
+    {
+        var req = Approvals.FirstOrDefault(x => x.Id == id);
+        if (req != null)
+        {
+            Approvals.Remove(req);
+            string action = approved ? "Approved" : "Rejected";
+            if (approved) Snackbar.Success($"Request {id} has been {action} successfully.");
+            else Snackbar.Warning($"Request {id} has been {action} successfully.");
+        }
+    }
+
+    private class ApprovalRequest
+    {
+        public string Id { get; }
+        public string Category { get; }
+        public string Title { get; }
+        public string RequestedBy { get; }
+        public DateTime Date { get; }
+        public string CategoryClass { get; }
+
+        public ApprovalRequest(string id, string category, string title, string requestedBy, DateTime date, string categoryClass)
+        {
+            Id = id;
+            Category = category;
+            Title = title;
+            RequestedBy = requestedBy;
+            Date = date;
+            CategoryClass = categoryClass;
+        }
+    }
+}
