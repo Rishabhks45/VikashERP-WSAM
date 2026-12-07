@@ -555,6 +555,9 @@
 }
 
 .drv3-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
     text-align: center !important;
     padding: 40px !important;
     color: var(--drv3-empty);

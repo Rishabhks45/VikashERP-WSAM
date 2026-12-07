@@ -98,17 +98,20 @@
     }
 </div>
 
-<AppDrawer Open="@_panelVisible" MaxWidthClass="max-w-[34rem]" Label="@(_isCreate ? "Add Template" : "Update Template")" OnClose="CancelPanel">
+<AppDrawer Open="@_panelVisible" MaxWidthClass="max-w-[38rem]" Label="@(_isCreate ? "Add Template" : "Update Template")" OnClose="CancelPanel">
     <EditForm Model="_upsertModel" OnValidSubmit="SaveTemplateAsync" class="flex h-full min-h-0 flex-col" novalidate>
         <FluentValidationValidator />
-        <header class="flex shrink-0 items-center justify-between gap-3 border-b border-line px-5 py-4">
-            <div>
-                <h2 class="text-lg font-bold">@(_isCreate ? "Add Template" : "Update Template")</h2>
-                <p class="mt-0.5 text-sm text-muted">@(_isCreate ? "Configure subject, body, and tokens for a new email." : "Save changes to subject, body, or tokens.")</p>
+        <header class="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-canvas px-5 py-4">
+            <div class="flex min-w-0 items-center gap-3">
+                <span class="grid size-9 shrink-0 place-items-center rounded-md border border-line bg-surface text-ink"><AppIcon Name="@(_isCreate ? "plus" : "edit")" Size="18" /></span>
+                <div class="min-w-0">
+                    <h2 class="truncate text-base font-bold text-ink">@(_isCreate ? "Add Template" : "Update Template")</h2>
+                    <p class="mt-0.5 truncate text-xs text-muted">@(_isCreate ? "Configure subject, body, and tokens for a new email." : "Save changes to subject, body, or tokens.")</p>
+                </div>
             </div>
             <AppButton Secondary aria-label="Close panel" Disabled="@_saving" OnClick="CancelPanel"><AppIcon Name="close" /></AppButton>
         </header>
-        <div class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto overscroll-contain p-5">
+        <div class="grid min-h-0 flex-1 grid-cols-1 content-start items-start gap-3 overflow-y-auto overscroll-contain p-5 sm:grid-cols-2">
             <div class="grid gap-1 text-sm"><label for="email-channel" class="font-medium">Notification type</label><AppSelect TValue="NotificationType" id="email-channel" class="w-full" Value="@_upsertModel.NotificationType" ValueChanged="OnNotificationTypeChanged" ValueExpression="@(() => _upsertModel.NotificationType)" Options="@ChannelOptions" Disabled="@(!_isCreate)" /></div>
 
             @if (_isCreate)
@@ -122,33 +125,31 @@
 
             <div class="grid gap-1 text-sm"><label class="grid gap-1 font-medium">Display name *<InputText class="@EmailField" @bind-Value="_upsertModel.DisplayName" /></label><ValidationMessage For="@(() => _upsertModel.DisplayName)" /></div>
 
-            <div class="grid gap-1 text-sm"><label class="grid gap-1 font-medium">Description *<InputTextArea class="@EmailField" rows="2" @bind-Value="_upsertModel.Description" /></label><ValidationMessage For="@(() => _upsertModel.Description)" /></div>
-
             <div class="grid gap-1 text-sm"><label class="grid gap-1 font-medium">Subject *<input class="@EmailField" @bind="_upsertModel.Subject" @bind:event="oninput" @bind:after="ScheduleLivePreviewRefresh" /></label><ValidationMessage For="@(() => _upsertModel.Subject)" /></div>
+
+            <div class="grid gap-1 text-sm sm:col-span-2"><label class="grid gap-1 font-medium">Description *<InputTextArea class="@EmailField" rows="2" @bind-Value="_upsertModel.Description" /></label><ValidationMessage For="@(() => _upsertModel.Description)" /></div>
 
             <div class="grid gap-1 text-sm"><label class="grid gap-1 font-medium">Header headline *<input class="@EmailField" @bind="_upsertModel.Headline" @bind:event="oninput" @bind:after="ScheduleLivePreviewRefresh" /></label><ValidationMessage For="@(() => _upsertModel.Headline)" /></div>
 
             <div class="grid gap-1 text-sm"><label class="grid gap-1 font-medium">Preheader<input class="@EmailField" @bind="_upsertModel.Preheader" @bind:event="oninput" @bind:after="ScheduleLivePreviewRefresh" /></label><ValidationMessage For="@(() => _upsertModel.Preheader)" /></div>
 
-            <div class="grid gap-1 text-sm"><label class="grid gap-1 font-medium">Token<InputText class="@EmailField" @bind-Value="_upsertModel.AvailableTokensText" @bind-Value:after="ScheduleLivePreviewRefresh" /></label><span class="text-xs text-muted">Comma-separated placeholders used in this template</span><ValidationMessage For="@(() => _upsertModel.AvailableTokensText)" /></div>
+            <div class="grid gap-1 text-sm sm:col-span-2"><label class="grid gap-1 font-medium">Token<InputText class="@EmailField" @bind-Value="_upsertModel.AvailableTokensText" @bind-Value:after="ScheduleLivePreviewRefresh" /></label><span class="text-xs text-muted">Comma-separated placeholders used in this template</span><ValidationMessage For="@(() => _upsertModel.AvailableTokensText)" /></div>
 
-            <div class="grid gap-1 text-sm"><label class="grid gap-1 font-medium">Body HTML *<textarea class="@EmailField" rows="10" @bind="_upsertModel.BodyHtml" @bind:event="oninput" @bind:after="ScheduleLivePreviewRefresh"></textarea></label><ValidationMessage For="@(() => _upsertModel.BodyHtml)" /></div>
+            <div class="grid gap-1 text-sm sm:col-span-2"><label class="grid gap-1 font-medium">Body HTML *<textarea class="@EmailField" rows="10" @bind="_upsertModel.BodyHtml" @bind:event="oninput" @bind:after="ScheduleLivePreviewRefresh"></textarea></label><ValidationMessage For="@(() => _upsertModel.BodyHtml)" /></div>
 
-            <div class="flex flex-wrap items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2 sm:col-span-2">
                 <p class="@BodyCharacterCountClass">@BodyPlainTextLength / 5000 characters</p>
             </div>
 
-            <div class="grid gap-2 sm:grid-cols-2">
-                <div class="grid gap-1 text-sm"><label class="grid gap-1 font-medium">Button label<input class="@EmailField" @bind="_upsertModel.ButtonLabel" @bind:event="oninput" @bind:after="ScheduleLivePreviewRefresh" /></label><ValidationMessage For="@(() => _upsertModel.ButtonLabel)" /></div>
-                <div class="grid gap-1 text-sm"><label class="grid gap-1 font-medium">Button link token<input class="@EmailField" @bind="_upsertModel.ButtonLinkToken" @bind:event="oninput" @bind:after="ScheduleLivePreviewRefresh" /></label><ValidationMessage For="@(() => _upsertModel.ButtonLinkToken)" /></div>
-            </div>
+            <div class="grid gap-1 text-sm"><label class="grid gap-1 font-medium">Button label<input class="@EmailField" @bind="_upsertModel.ButtonLabel" @bind:event="oninput" @bind:after="ScheduleLivePreviewRefresh" /></label><ValidationMessage For="@(() => _upsertModel.ButtonLabel)" /></div>
+            <div class="grid gap-1 text-sm"><label class="grid gap-1 font-medium">Button link token<input class="@EmailField" @bind="_upsertModel.ButtonLinkToken" @bind:event="oninput" @bind:after="ScheduleLivePreviewRefresh" /></label><ValidationMessage For="@(() => _upsertModel.ButtonLinkToken)" /></div>
 
-            <label class="flex items-center gap-2 text-sm"><InputCheckbox @bind-Value="_upsertModel.IsActive" class="size-4 accent-primary" /> Active</label>
+            <label class="flex items-center gap-2 text-sm sm:col-span-2"><InputCheckbox @bind-Value="_upsertModel.IsActive" class="size-4 accent-primary" /> Active</label>
 
             @if (!_isCreate && _upsertModel.AvailableTokens.Count > 0)
             {
-                <p class="email-token-hint">Available tokens</p>
-                <div class="flex flex-wrap items-center gap-2">
+                <p class="email-token-hint sm:col-span-2">Available tokens</p>
+                <div class="flex flex-wrap items-center gap-2 sm:col-span-2">
                     @foreach (var token in _upsertModel.AvailableTokens)
                     {
                         <span class="rounded-md border border-line bg-canvas px-2 py-1 text-xs">@token</span>
@@ -156,7 +157,7 @@
                 </div>
             }
         </div>
-        <footer class="flex shrink-0 justify-between gap-2 border-t border-line px-5 py-3">
+        <footer class="flex shrink-0 items-center justify-between gap-2 border-t border-line bg-canvas px-5 py-3">
             <AppButton OnClick="CancelPanel" Disabled="@_saving" Secondary>Cancel</AppButton>
             <AppButton Type="submit" Loading="@_saving" Disabled="@(BodyPlainTextLength > 5000)"><AppIcon Name="save" />
                 @(_saving ? "Saving..." : (_isCreate ? "Save" : "Update"))

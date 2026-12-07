@@ -42,15 +42,20 @@
 <AppDrawer Open="@_drawerOpen" Label="@(_isNewCustomer ? "New Customer" : "Edit Customer")" OnClose="CancelDrawer">
     <EditForm Model="@_editModel" OnValidSubmit="SaveCustomerAsync" class="flex h-full min-h-0 flex-col" novalidate>
         <FluentValidationValidator />
-        <header class="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
-            <div><h2 class="text-lg font-bold">@(_isNewCustomer ? "New Customer" : "Edit Customer")</h2>
-                <p class="text-sm text-muted">@(_isNewCustomer ? "An account number will be generated automatically." : $"Account: {_editingAccountNumber}")</p></div>
+        <header class="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-canvas px-5 py-4">
+            <div class="flex min-w-0 items-center gap-3">
+                <span class="grid size-9 shrink-0 place-items-center rounded-md border border-line bg-surface text-ink"><AppIcon Name="people" Size="18" /></span>
+                <div class="min-w-0">
+                    <h2 class="truncate text-base font-bold text-ink">@(_isNewCustomer ? "New Customer" : "Edit Customer")</h2>
+                    <p class="mt-0.5 truncate text-xs text-muted">@(_isNewCustomer ? "An account number will be generated automatically." : $"Account: {_editingAccountNumber}")</p>
+                </div>
+            </div>
             <AppButton Secondary aria-label="Close panel" OnClick="CancelDrawer" Disabled="@_saving"><AppIcon Name="close" /></AppButton>
         </header>
-        <div class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-5">
+        <div class="grid min-h-0 flex-1 grid-cols-1 content-start items-start gap-3 overflow-y-auto overscroll-contain p-5 sm:grid-cols-2">
             @if (!_isNewCustomer)
             {
-                <div class="rounded-md border border-line bg-canvas px-3 py-2 text-sm">
+                <div class="rounded-md border border-line bg-canvas px-3 py-2 text-sm sm:col-span-2">
                     Current Balance: <strong>@FormatCurrency(_editingBalance)</strong>
                     <p class="text-xs text-muted">Negative means dues; positive means advance.</p>
                 </div>
@@ -78,7 +83,7 @@
             <label class="grid gap-1 text-sm font-medium">
                 Email
                 <InputText @bind-Value="_editModel.Email" class="@Field" type="email" />
-                <span class="text-xs font-normal text-muted">If provided, a portal account is created and a welcome email is sent.</span>
+                <span class="text-xs font-normal text-muted">Creates a portal account if provided.</span>
                 <ValidationMessage For="@(() => _editModel.Email)" />
             </label>
             <label class="grid gap-1 text-sm font-medium">
@@ -86,14 +91,14 @@
                 <InputText @bind-Value="_editModel.Gstin" class="@Field" />
                 <ValidationMessage For="@(() => _editModel.Gstin)" />
             </label>
-            <label class="grid gap-1 text-sm font-medium">
+            <label class="grid gap-1 text-sm font-medium sm:col-span-2">
                 Address
-                <InputTextArea @bind-Value="_editModel.Address" class="@Field" rows="3" />
+                <InputTextArea @bind-Value="_editModel.Address" class="@Field" rows="2" />
                 <ValidationMessage For="@(() => _editModel.Address)" />
             </label>
-            <div class="grid gap-1 text-sm font-medium">
+            <div class="grid gap-1 text-sm font-medium sm:col-span-2">
                 <label for="customer-default-mode">Default Payment Mode *</label>
-                <AppSelect TValue="string" id="customer-default-mode" @bind-Value="_editModel.DefaultPaymentMode" Options="@PaymentOptions" />
+                <AppSelect TValue="string" id="customer-default-mode" class="w-full" @bind-Value="_editModel.DefaultPaymentMode" Options="@PaymentOptions" />
                 <ValidationMessage For="@(() => _editModel.DefaultPaymentMode)" />
             </div>
             <label class="grid gap-1 text-sm font-medium">
@@ -107,7 +112,7 @@
                 <ValidationMessage For="@(() => _editModel.DefaultFreightRate)" />
             </label>
         </div>
-        <footer class="flex items-center justify-between gap-2 border-t border-line px-5 py-3">
+        <footer class="flex shrink-0 items-center justify-between gap-2 border-t border-line bg-canvas px-5 py-3">
             <AppButton Secondary OnClick="CancelDrawer" Disabled="@_saving">Cancel</AppButton>
             <AppButton Type="submit" Loading="@_saving">@(_isNewCustomer ? "Create Customer" : "Update Customer")</AppButton>
         </footer>

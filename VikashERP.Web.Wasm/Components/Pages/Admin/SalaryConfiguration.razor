@@ -37,39 +37,45 @@
 
 <AppDrawer Open="@_isFormOpen" Label="@(_isEditing ? "Edit Salary" : "New Salary")" OnClose="CancelDrawer">
     <EditForm Model="@_editModel" OnValidSubmit="SaveConfig" class="flex h-full min-h-0 flex-col">
-        <header class="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
-            <h2 class="text-lg font-bold">@(_isEditing ? "Edit Salary" : "New Salary")</h2>
+        <header class="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-canvas px-5 py-4">
+            <div class="flex min-w-0 items-center gap-3">
+                <span class="grid size-9 shrink-0 place-items-center rounded-md border border-line bg-surface text-ink"><AppIcon Name="wallet" Size="18" /></span>
+                <div class="min-w-0">
+                    <h2 class="truncate text-base font-bold text-ink">@(_isEditing ? "Edit Salary" : "New Salary")</h2>
+                    <p class="mt-0.5 truncate text-xs text-muted">Configure staff basic salary and active status.</p>
+                </div>
+            </div>
             <AppButton Secondary aria-label="Close panel" OnClick="CancelDrawer" Disabled="@_isSaving"><AppIcon Name="close" /></AppButton>
         </header>
-        <div class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-5">
+        <div class="grid min-h-0 flex-1 grid-cols-1 content-start gap-3 overflow-y-auto overscroll-contain p-5 sm:grid-cols-2">
             @if (!_isEditing)
             {
                 <div class="grid gap-1 text-sm font-medium">
                     <label for="salary-role">Role *</label>
-                    <AppSelect TValue="string" id="salary-role" @bind-Value="_selectedRole" @bind-Value:after="OnRoleChanged" Options="@Roles" Disabled="@_isSaving" />
+                    <AppSelect TValue="string" id="salary-role" class="w-full" @bind-Value="_selectedRole" @bind-Value:after="OnRoleChanged" Options="@Roles" Disabled="@_isSaving" />
                 </div>
                 <div class="grid gap-1 text-sm font-medium">
                     <label for="salary-user">User *</label>
-                    <AppSelect TValue="Guid?" id="salary-user" @bind-Value="_editModel.UserId" Options="@Users" Disabled="@(_isSaving || !_availableUsers.Any())" />
+                    <AppSelect TValue="Guid?" id="salary-user" class="w-full" @bind-Value="_editModel.UserId" Options="@Users" Disabled="@(_isSaving || !_availableUsers.Any())" />
                 </div>
             }
             else
             {
-                <p class="rounded-md border border-line bg-canvas px-3 py-2 text-sm">User: <strong>@_editUserName</strong></p>
+                <p class="rounded-md border border-line bg-canvas px-3 py-2 text-sm sm:col-span-2">User: <strong>@_editUserName</strong></p>
             }
-            <label class="grid gap-1 text-sm font-medium">
+            <label class="grid gap-1 text-sm font-medium sm:col-span-2">
                 Basic Salary (&#8377;) *
-                <InputNumber class="rounded-md border border-line bg-surface px-3 py-2" @bind-Value="_editModel.BasicSalary" min="0" step="any" required disabled="@_isSaving" />
+                <InputNumber class="min-h-10 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" @bind-Value="_editModel.BasicSalary" min="0" step="any" required disabled="@_isSaving" />
                 <ValidationMessage For="@(() => _editModel.BasicSalary)" />
             </label>
-            <label class="flex w-fit items-center gap-2 text-sm font-medium">
+            <label class="flex w-fit items-center gap-2 text-sm font-medium sm:col-span-2">
                 <InputCheckbox class="size-4 accent-primary" @bind-Value="_editModel.IsActive" disabled="@_isSaving" />
                 Active Status
             </label>
 
             @if (_confirmDelete)
             {
-                <section role="alert" class="grid gap-2 rounded-lg border border-rose-300 p-3 text-sm">
+                <section role="alert" class="grid gap-2 rounded-lg border border-rose-300 p-3 text-sm sm:col-span-2">
                     <p>Delete salary configuration for <strong>@_editUserName</strong>?</p>
                     <div class="flex flex-wrap gap-2">
                         <AppButton Secondary OnClick="() => _confirmDelete = false" Disabled="@_isSaving">Keep Configuration</AppButton>
@@ -78,7 +84,7 @@
                 </section>
             }
         </div>
-        <footer class="flex flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3">
+        <footer class="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line bg-canvas px-5 py-3">
             @if (_isEditing && !_confirmDelete)
             {
                 <AppButton Secondary class="mr-auto text-rose-600" OnClick="() => _confirmDelete = true" Disabled="@_isSaving">Delete</AppButton>

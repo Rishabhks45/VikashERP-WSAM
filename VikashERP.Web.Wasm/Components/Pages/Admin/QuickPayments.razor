@@ -52,17 +52,18 @@
 <AppDrawer Open="@_drawerOpen" Label="Record Dues Payment" OnClose="CancelDrawer">
     <EditForm Model="@_editModel" OnValidSubmit="SavePaymentAsync" class="flex h-full min-h-0 flex-col" novalidate>
         <FluentValidationValidator />
-        <header class="flex shrink-0 items-center justify-between gap-3 border-b border-line px-5 py-4">
-            <div>
-                <h2 class="text-lg font-bold">Record Dues Payment</h2>
-                <p class="mt-0.5 text-sm text-muted">Record a cash or digital payment against customer dues.</p>
+        <header class="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-canvas px-5 py-4">
+            <div class="flex min-w-0 items-center gap-3">
+                <span class="grid size-9 shrink-0 place-items-center rounded-md border border-line bg-surface text-ink"><AppIcon Name="wallet" Size="18" /></span>
+                <div class="min-w-0">
+                    <h2 class="truncate text-base font-bold text-ink">Record Dues Payment</h2>
+                    <p class="mt-0.5 truncate text-xs text-muted">Record a cash or digital payment against customer dues.</p>
+                </div>
             </div>
             <AppButton Secondary aria-label="Close panel" Disabled="@_saving" OnClick="CancelDrawer"><AppIcon Name="close" /></AppButton>
         </header>
-        <div class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto overscroll-contain p-5">
-            <AppDatePicker @bind-Value="_editModel.PaymentDate" Label="Payment Date *" MaxDate="@DateTime.Today" Required="true" />
-
-            <div class="grid gap-1 text-sm">
+        <div class="grid min-h-0 flex-1 grid-cols-1 content-start gap-3 overflow-y-auto overscroll-contain p-5 sm:grid-cols-2">
+            <div class="grid gap-1 text-sm sm:col-span-2">
                 <label class="font-medium" for="qp-customer">Customer *</label>
                 <AppSelect TValue="string" id="qp-customer" aria-label="Select customer" class="w-full"
                            @bind-Value="SelectedCustomerValue" Options="@CustomerOptions" Searchable SearchPlaceholder="Search name, company or account" />
@@ -71,28 +72,30 @@
 
             @if (_editModel.SelectedCustomer is { } customer)
             {
-                <div class="rounded-md border border-line bg-canvas px-3 py-2 text-sm">
+                <div class="rounded-md border border-line bg-canvas px-3 py-2 text-sm sm:col-span-2">
                     Current Dues: <strong>&#8377;@customer.CurrentBalance.ToString("N2")</strong>
                 </div>
             }
 
-            <div class="grid gap-1 text-sm">
-                <label class="font-medium" for="qp-amount">Amount Received (&#8377;) *</label>
-                <InputNumber id="qp-amount" class="@Field" @bind-Value="_editModel.Amount" step="any" />
-                <ValidationMessage For="@(() => _editModel.Amount)" />
-            </div>
+            <AppDatePicker @bind-Value="_editModel.PaymentDate" class="w-full" Label="Payment Date *" MaxDate="@DateTime.Today" Required="true" />
             <div class="grid gap-1 text-sm">
                 <label class="font-medium" for="qp-mode">Payment Mode *</label>
                 <AppSelect TValue="string" id="qp-mode" class="w-full" @bind-Value="_editModel.PaymentMode" Options="@ModeOptions" />
                 <ValidationMessage For="@(() => _editModel.PaymentMode)" />
             </div>
-            <div class="grid gap-1 text-sm">
+
+            <div class="grid gap-1 text-sm sm:col-span-2">
+                <label class="font-medium" for="qp-amount">Amount Received (&#8377;) *</label>
+                <InputNumber id="qp-amount" class="@Field" @bind-Value="_editModel.Amount" step="any" />
+                <ValidationMessage For="@(() => _editModel.Amount)" />
+            </div>
+            <div class="grid gap-1 text-sm sm:col-span-2">
                 <label class="font-medium" for="qp-remarks">Remarks / Description</label>
                 <InputTextArea id="qp-remarks" class="@Field" rows="3" @bind-Value="_editModel.Remarks" />
                 <ValidationMessage For="@(() => _editModel.Remarks)" />
             </div>
         </div>
-        <footer class="flex shrink-0 justify-between gap-2 border-t border-line px-5 py-3">
+        <footer class="flex shrink-0 items-center justify-between gap-2 border-t border-line bg-canvas px-5 py-3">
             <AppButton Secondary Disabled="@_saving" OnClick="CancelDrawer">Cancel</AppButton>
             <AppButton Type="submit" Loading="@_saving">@(_saving ? "Recording..." : "Record Payment")</AppButton>
         </footer>

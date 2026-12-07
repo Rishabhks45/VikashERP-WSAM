@@ -47,29 +47,39 @@
 <AppDrawer Open="@_drawerOpen" Label="Record Broker Transaction" OnClose="CancelDrawer">
     <EditForm Model="@_editModel" OnValidSubmit="SaveTransactionAsync" class="flex h-full min-h-0 flex-col" novalidate>
         <FluentValidationValidator />
-        <header class="flex shrink-0 items-center justify-between gap-3 border-b border-line px-5 py-4">
-            <h2 class="text-lg font-bold">Record Broker Transaction</h2>
+        <header class="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-canvas px-5 py-4">
+            <div class="flex min-w-0 items-center gap-3">
+                <span class="grid size-9 shrink-0 place-items-center rounded-md border border-line bg-surface text-ink"><AppIcon Name="wallet" Size="18" /></span>
+                <div class="min-w-0">
+                    <h2 class="truncate text-base font-bold text-ink">Record Broker Transaction</h2>
+                    <p class="mt-0.5 truncate text-xs text-muted">Record a broker payout or commission credit.</p>
+                </div>
+            </div>
             <AppButton Secondary aria-label="Close panel" Disabled="@_saving" OnClick="CancelDrawer"><AppIcon Name="close" /></AppButton>
         </header>
-        <div class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto overscroll-contain p-5">
-            <AppDatePicker @bind-Value="_editModel.TransactionDate" Label="Transaction Date *" MaxDate="@DateTime.Today" Required="true" />
-            <ValidationMessage For="@(() => _editModel.TransactionDate)" />
-            <div class="grid gap-1 text-sm">
+        <div class="grid min-h-0 flex-1 grid-cols-1 content-start gap-3 overflow-y-auto overscroll-contain p-5 sm:grid-cols-2">
+            <div class="grid gap-1 text-sm sm:col-span-2">
                 <label for="bp-broker-search" class="font-medium">Broker *</label>
-                <input id="bp-broker-search" type="search" class="@Field" @bind="_brokerQuery" @bind:event="oninput" placeholder="Search name or phone" />
-                <AppSelect TValue="string" aria-label="Select broker" class="w-full" Options="@BrokerOptions" @bind-Value="SelectedBrokerValue" />
+                <div class="grid gap-2 sm:grid-cols-2">
+                    <input id="bp-broker-search" type="search" class="@Field" @bind="_brokerQuery" @bind:event="oninput" placeholder="Search name or phone" />
+                    <AppSelect TValue="string" aria-label="Select broker" class="w-full" Options="@BrokerOptions" @bind-Value="SelectedBrokerValue" />
+                </div>
                 <ValidationMessage For="@(() => _editModel.SelectedBroker)" />
             </div>
             @if (_editModel.SelectedBroker is { } broker)
             {
-                <p class="rounded-md border border-line bg-canvas px-3 py-2 text-sm">Current Balance: <strong>&#8377;@broker.CurrentBalance.ToString("N2")</strong></p>
+                <p class="rounded-md border border-line bg-canvas px-3 py-2 text-sm sm:col-span-2">Current Balance: <strong>&#8377;@broker.CurrentBalance.ToString("N2")</strong></p>
             }
+            <div>
+                <AppDatePicker @bind-Value="_editModel.TransactionDate" class="w-full" Label="Transaction Date *" MaxDate="@DateTime.Today" Required="true" />
+                <ValidationMessage For="@(() => _editModel.TransactionDate)" />
+            </div>
             <div class="grid gap-1 text-sm font-medium">
-    <label for="bp-type">Transaction Type *</label>
-    <AppSelect TValue="string" id="bp-type" class="w-full" @bind-Value="_editModel.TransactionType" Options="@TypeOptions" />
-    <ValidationMessage For="@(() => _editModel.TransactionType)" />
-</div>
-            <div class="grid gap-1 text-sm">
+                <label for="bp-type">Transaction Type *</label>
+                <AppSelect TValue="string" id="bp-type" class="w-full" @bind-Value="_editModel.TransactionType" Options="@TypeOptions" />
+                <ValidationMessage For="@(() => _editModel.TransactionType)" />
+            </div>
+            <div class="@(_editModel.TransactionType == "Payment" ? "grid gap-1 text-sm" : "grid gap-1 text-sm sm:col-span-2")">
                 <label for="bp-amount" class="font-medium">Amount (&#8377;) *</label>
                 <InputNumber id="bp-amount" class="@Field" @bind-Value="_editModel.Amount" step="any" />
                 <ValidationMessage For="@(() => _editModel.Amount)" />
@@ -77,18 +87,18 @@
             @if (_editModel.TransactionType == "Payment")
             {
                 <div class="grid gap-1 text-sm font-medium">
-    <label for="bp-mode">Payment Mode *</label>
-    <AppSelect TValue="string" id="bp-mode" class="w-full" @bind-Value="_editModel.PaymentMode" Options="@ModeOptions" />
-    <ValidationMessage For="@(() => _editModel.PaymentMode)" />
-</div>
+                    <label for="bp-mode">Payment Mode *</label>
+                    <AppSelect TValue="string" id="bp-mode" class="w-full" @bind-Value="_editModel.PaymentMode" Options="@ModeOptions" />
+                    <ValidationMessage For="@(() => _editModel.PaymentMode)" />
+                </div>
             }
-            <div class="grid gap-1 text-sm">
+            <div class="grid gap-1 text-sm sm:col-span-2">
                 <label for="bp-remarks" class="font-medium">Remarks / Description</label>
                 <InputTextArea id="bp-remarks" class="@Field" rows="3" @bind-Value="_editModel.Remarks" />
                 <ValidationMessage For="@(() => _editModel.Remarks)" />
             </div>
         </div>
-        <footer class="flex shrink-0 justify-between gap-2 border-t border-line px-5 py-3">
+        <footer class="flex shrink-0 items-center justify-between gap-2 border-t border-line bg-canvas px-5 py-3">
             <AppButton Secondary OnClick="CancelDrawer" Disabled="@_saving">Cancel</AppButton>
             <AppButton Type="submit" Loading="@_saving">Record Transaction</AppButton>
         </footer>

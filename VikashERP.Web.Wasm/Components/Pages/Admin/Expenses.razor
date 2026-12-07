@@ -56,36 +56,46 @@
 <AppDrawer Open="@_drawerOpen" Label="@(_isNewExpense ? "Record Expense" : "Modify Expense Details")" OnClose="CancelDrawer">
     <EditForm Model="@_editModel" OnValidSubmit="SaveExpenseAsync" class="flex h-full min-h-0 flex-col" novalidate>
         <FluentValidationValidator />
-        <header class="flex shrink-0 items-center justify-between gap-3 border-b border-line px-5 py-4">
-            <h2 class="text-lg font-bold">@(_isNewExpense ? "Record Expense" : "Modify Expense Details")</h2>
+        <header class="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-canvas px-5 py-4">
+            <div class="flex min-w-0 items-center gap-3">
+                <span class="grid size-9 shrink-0 place-items-center rounded-md border border-line bg-surface text-ink"><AppIcon Name="wallet" Size="18" /></span>
+                <div class="min-w-0">
+                    <h2 class="truncate text-base font-bold text-ink">@(_isNewExpense ? "Record Expense" : "Modify Expense Details")</h2>
+                    <p class="mt-0.5 truncate text-xs text-muted">Log an operating expense and payment mode.</p>
+                </div>
+            </div>
             <AppButton Secondary aria-label="Close panel" Disabled="@_saving" OnClick="CancelDrawer"><AppIcon Name="close" /></AppButton>
         </header>
-        <div class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto overscroll-contain p-5">
-            <AppDatePicker @bind-Value="_editModel.ExpenseDate" Label="Expense Date *" MaxDate="@DateTime.Today" Required="true" />
-            <ValidationMessage For="@(() => _editModel.ExpenseDate)" />
-            <div class="grid gap-1 text-sm">
+        <div class="grid min-h-0 flex-1 grid-cols-1 content-start gap-3 overflow-y-auto overscroll-contain p-5 sm:grid-cols-2">
+            <div>
+                <AppDatePicker @bind-Value="_editModel.ExpenseDate" class="w-full" Label="Expense Date *" MaxDate="@DateTime.Today" Required="true" />
+                <ValidationMessage For="@(() => _editModel.ExpenseDate)" />
+            </div>
+            <div class="grid gap-1 text-sm font-medium">
+                <label for="ex-mode">Payment Mode *</label>
+                <AppSelect TValue="string" id="ex-mode" class="w-full" @bind-Value="_editModel.PaymentMode" Options="@ModeOptions" />
+                <ValidationMessage For="@(() => _editModel.PaymentMode)" />
+            </div>
+            <div class="grid gap-1 text-sm sm:col-span-2">
                 <label for="ex-category" class="font-medium">Category *</label>
-                <InputText id="ex-category" class="@Field" @bind-Value="_editModel.Category" placeholder="Enter a category or choose below" />
-                <AppSelect TValue="string" aria-label="Choose an existing category" class="w-full" @bind-Value="_editModel.Category" Options="@CategoryOptions" />
+                <div class="grid gap-2 sm:grid-cols-2">
+                    <InputText id="ex-category" class="@Field" @bind-Value="_editModel.Category" placeholder="Enter a category" />
+                    <AppSelect TValue="string" aria-label="Choose an existing category" class="w-full" @bind-Value="_editModel.Category" Options="@CategoryOptions" />
+                </div>
                 <ValidationMessage For="@(() => _editModel.Category)" />
             </div>
-            <div class="grid gap-1 text-sm">
+            <div class="grid gap-1 text-sm sm:col-span-2">
                 <label for="ex-amount" class="font-medium">Amount (&#8377;) *</label>
                 <InputNumber id="ex-amount" class="@Field" @bind-Value="_editModel.Amount" step="any" />
                 <ValidationMessage For="@(() => _editModel.Amount)" />
             </div>
-            <div class="grid gap-1 text-sm font-medium">
-    <label for="ex-mode">Payment Mode *</label>
-    <AppSelect TValue="string" id="ex-mode" class="w-full" @bind-Value="_editModel.PaymentMode" Options="@ModeOptions" />
-    <ValidationMessage For="@(() => _editModel.PaymentMode)" />
-</div>
-            <div class="grid gap-1 text-sm">
+            <div class="grid gap-1 text-sm sm:col-span-2">
                 <label for="ex-remarks" class="font-medium">Remarks / Description</label>
                 <InputTextArea id="ex-remarks" class="@Field" rows="3" @bind-Value="_editModel.Remarks" />
                 <ValidationMessage For="@(() => _editModel.Remarks)" />
             </div>
         </div>
-        <footer class="flex shrink-0 justify-between gap-2 border-t border-line px-5 py-3">
+        <footer class="flex shrink-0 items-center justify-between gap-2 border-t border-line bg-canvas px-5 py-3">
             <AppButton Secondary OnClick="CancelDrawer" Disabled="@_saving">Cancel</AppButton>
             <AppButton Type="submit" Loading="@_saving">@(_isNewExpense ? "Record Expense" : "Update Expense")</AppButton>
         </footer>

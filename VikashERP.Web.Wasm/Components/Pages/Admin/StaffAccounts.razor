@@ -85,14 +85,17 @@
 <AppDrawer Open="@_drawerOpen" Label="@(_isNewUser ? "New Staff Account" : "Modify User Profile")" OnClose="CancelDrawer">
     <EditForm Model="@_editModel" OnValidSubmit="SaveUserAsync" class="flex h-full min-h-0 flex-col" novalidate>
         <FluentValidationValidator />
-        <header class="flex shrink-0 items-center justify-between gap-3 border-b border-line px-5 py-4">
-            <div>
-                <h2 class="text-lg font-bold">@(_isNewUser ? "New Staff Account" : "Modify User Profile")</h2>
-                <p class="mt-0.5 text-sm text-muted">@(_isNewUser ? "Create a new system user with login credentials." : "Update profile information or rotate key.")</p>
+        <header class="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-canvas px-5 py-4">
+            <div class="flex min-w-0 items-center gap-3">
+                <span class="grid size-9 shrink-0 place-items-center rounded-md border border-line bg-surface text-ink"><AppIcon Name="people" Size="18" /></span>
+                <div class="min-w-0">
+                    <h2 class="truncate text-base font-bold text-ink">@(_isNewUser ? "New Staff Account" : "Modify User Profile")</h2>
+                    <p class="mt-0.5 truncate text-xs text-muted">@(_isNewUser ? "Create a new system user with login credentials." : "Update profile information or rotate key.")</p>
+                </div>
             </div>
             <AppButton Secondary aria-label="Close panel" Disabled="@_saving" OnClick="CancelDrawer"><AppIcon Name="close" /></AppButton>
         </header>
-        <div class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto overscroll-contain p-5">
+        <div class="grid min-h-0 flex-1 grid-cols-1 content-start gap-3 overflow-y-auto overscroll-contain p-5 sm:grid-cols-2">
             <div class="grid gap-1">
                 <label for="staff-first-name" class="text-sm font-medium">First Name *</label>
                 <InputText id="staff-first-name" class="@StaffFieldClass" @bind-Value="_editModel.FirstName" autocomplete="given-name" />
@@ -113,12 +116,7 @@
                 <AppSelect id="staff-edit-role" class="w-full" @bind-Value="_editModel.Role" Options="@FormRoleOptions" />
                 <ValidationMessage For="@(() => _editModel.Role)" />
             </div>
-            <label class="inline-flex w-fit cursor-pointer items-center gap-2 text-sm font-medium">
-                <InputCheckbox class="peer sr-only" role="switch" @bind-Value="_editModel.IsActive" />
-                <span aria-hidden="true" class="relative h-5 w-9 rounded-full bg-muted after:absolute after:left-0.5 after:top-0.5 after:size-4 after:rounded-full after:bg-white after:content-[''] peer-checked:bg-primary peer-checked:after:translate-x-4 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary"></span>
-                Is Active Account
-            </label>
-            <div class="grid gap-1">
+            <div class="grid gap-1 sm:col-span-2">
                 <label for="staff-password" class="text-sm font-medium">@GetPasswordFieldLabel()</label>
                 <InputText id="staff-password" type="password" class="@StaffFieldClass" @bind-Value="_editModel.Password"
                            placeholder="@GetPasswordFieldPlaceholder()" autocomplete="new-password"
@@ -126,8 +124,13 @@
                 <p id="staff-password-help" class="text-xs text-muted">@GetPasswordFieldHelperText()</p>
                 <ValidationMessage For="@(() => _editModel.Password)" />
             </div>
+            <label class="inline-flex w-fit cursor-pointer items-center gap-2 text-sm font-medium sm:col-span-2">
+                <InputCheckbox class="peer sr-only" role="switch" @bind-Value="_editModel.IsActive" />
+                <span aria-hidden="true" class="relative h-5 w-9 rounded-full bg-muted after:absolute after:left-0.5 after:top-0.5 after:size-4 after:rounded-full after:bg-white after:content-[''] peer-checked:bg-primary peer-checked:after:translate-x-4 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary"></span>
+                Is Active Account
+            </label>
         </div>
-        <footer class="flex shrink-0 justify-between gap-2 border-t border-line px-5 py-3">
+        <footer class="flex shrink-0 items-center justify-between gap-2 border-t border-line bg-canvas px-5 py-3">
             <AppButton Secondary Disabled="@_saving" OnClick="CancelDrawer">Cancel</AppButton>
             <AppButton Type="submit" Loading="@_saving">@(_isNewUser ? "Create account" : "Update profile")</AppButton>
         </footer>

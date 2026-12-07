@@ -513,15 +513,18 @@
 <AppDrawer Open="@_drawerOpen" Label="@(_isNewHoliday ? "Log Holiday" : "Modify Holiday details")" OnClose="CancelDrawer">
     <EditForm Model="@_editModel" OnValidSubmit="SaveHolidayAsync" class="flex h-full min-h-0 flex-col" novalidate>
         <FluentValidationValidator />
-        <header class="flex shrink-0 items-center justify-between gap-3 border-b border-line px-5 py-4">
-            <div>
-                <h2 class="text-lg font-bold">@(_isNewHoliday ? "Log Holiday" : "Modify Holiday details")</h2>
-                <p class="mt-0.5 text-sm text-muted">@(_isNewHoliday ? "Add a new calendar closure/holiday." : "Update details for this holiday configuration.")</p>
+        <header class="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-canvas px-5 py-4">
+            <div class="flex min-w-0 items-center gap-3">
+                <span class="grid size-9 shrink-0 place-items-center rounded-md border border-line bg-surface text-ink"><AppIcon Name="calendar" Size="18" /></span>
+                <div class="min-w-0">
+                    <h2 class="truncate text-base font-bold text-ink">@(_isNewHoliday ? "Log Holiday" : "Modify Holiday details")</h2>
+                    <p class="mt-0.5 truncate text-xs text-muted">@(_isNewHoliday ? "Add a new calendar closure/holiday." : "Update details for this holiday configuration.")</p>
+                </div>
             </div>
             <AppButton Secondary aria-label="Close panel" Disabled="@_saving" OnClick="CancelDrawer"><AppIcon Name="close" /></AppButton>
         </header>
-        <div class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto overscroll-contain p-5">
-            <div>
+        <div class="grid min-h-0 flex-1 grid-cols-1 content-start gap-3 overflow-y-auto overscroll-contain p-5 sm:grid-cols-2">
+            <div class="sm:col-span-2">
                 <label class="grid gap-1 text-sm font-medium text-ink">Holiday Name *<InputText @bind-Value="_editModel.Name" class="min-h-10 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/75 focus-visible:outline-2 focus-visible:outline-primary" /></label>
                 <ValidationMessage For="@(() => _editModel.Name)" />
             </div>
@@ -545,16 +548,15 @@
                 <AppSelect @bind-Value="_editModel.Category" class="w-full" aria-label="Category" Options="@selectOptions2" />
             </div>
 
-            <label class="flex items-center gap-2 text-sm text-ink"><input type="checkbox" @bind="_editModel.IsRecurring" class="size-4 accent-primary" /> Repeats Annually (Recurring)</label>
-
-            <div>
+            <div class="sm:col-span-2">
                 <label class="grid gap-1 text-sm font-medium text-ink">Remarks / Descriptions<InputTextArea @bind-Value="_editModel.Description" class="min-h-10 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/75 focus-visible:outline-2 focus-visible:outline-primary" rows="3" /></label>
                 <ValidationMessage For="@(() => _editModel.Description)" />
             </div>
 
+            <label class="flex items-center gap-2 text-sm text-ink"><input type="checkbox" @bind="_editModel.IsRecurring" class="size-4 accent-primary" /> Repeats Annually</label>
             <label class="flex items-center gap-2 text-sm text-ink"><input type="checkbox" @bind="_editModel.IsActive" class="size-4 accent-primary" /> Is Active</label>
         </div>
-        <footer class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line px-5 py-3">
+        <footer class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line bg-canvas px-5 py-3">
             <div class="flex items-center gap-2">
                 <AppButton Secondary Disabled="_saving" OnClick="CancelDrawer">Cancel</AppButton>
                 @if (!_isNewHoliday)
