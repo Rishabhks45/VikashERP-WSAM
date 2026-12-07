@@ -396,7 +396,7 @@ else
 
 @code {
     private string _profileTab = "General Info";
-    private const string ProfileField = "min-h-9 w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-sm text-ink";
+    private const string ProfileField = "min-h-10 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/75 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60";
     private string[] ProfileTabs => _isCustomer ? ["General Info", "Security", "Activity", "My Shop"] : ["General Info", "Security", "Activity"];
     private static readonly AppSelectOption[] RegionOptions = new[] { "India", "USA", "Europe", "Middle East", "Not Set" }
         .Select(x => AppSelectOption.From(x, x)).ToArray();

@@ -153,7 +153,7 @@
             _isSaving = false;
         }
     }
-    private const string FormField = "w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary";
+    private const string FormField = "min-h-10 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/75 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60";
     private static readonly AppTableColumn<BrokerListDto>[] TableColumns =
     [
         new("Broker Name", x => x.Name, x => x.Name),

@@ -98,102 +98,72 @@
     }
 </div>
 
-@if (_panelVisible)
-{
-    <div class="email-slide-overlay @(_panelClosing ? "fade-out" : "fade-in")" @onclick="HidePanel">
-        <div class="email-slide-panel @(_panelClosing ? "slide-out-right" : "slide-in-right")" @onclick:stopPropagation="true">
-            <div class="email-slide-panel-inner">
-                <div class="et-drawer-header">
-                    <div class="et-drawer-header-main">
-                        <div class="et-drawer-header-icon">
-                            <AppIcon Name="@(_isCreate ? "plus" : "edit")" />
-                        </div>
-                        <div class="et-drawer-header-copy">
-                            <h2 class="et-drawer-header-title">@(_isCreate ? "Add Template" : "Update Template")</h2>
-                            <p class="et-drawer-header-sub">
-                                @(_isCreate ? "Configure subject, body, and tokens for a new email." : "Save changes to subject, body, or tokens.")
-                            </p>
-                        </div>
-                    </div>
-                    <button type="button" class="et-drawer-close" aria-label="Close panel" @onclick="HidePanel">
-                        <AppIcon Name="close" />
-                    </button>
-                </div>
-
-                <div class="email-slide-panel-main">
-                    <EditForm Model="_upsertModel" OnValidSubmit="SaveTemplateAsync" Class="email-slide-panel-form" novalidate>
-                        <FluentValidationValidator />
-                        <div class="email-slide-panel-body" tabindex="-1">
-                        <div class=" grid gap-2">
-                            <div class="grid gap-1 text-sm"><label for="email-channel">Notification type</label><AppSelect TValue="NotificationType" id="email-channel" Value="@_upsertModel.NotificationType" ValueChanged="OnNotificationTypeChanged" ValueExpression="@(() => _upsertModel.NotificationType)" Options="@ChannelOptions" Disabled="@(!_isCreate)" /></div>
-
-                            @if (_isCreate)
-                            {
-                                <div class="grid gap-1 text-sm"><label for="email-key">Template key *</label><AppSelect TValue="string" id="email-key" Value="@GetSelectedTemplateKey()" ValueChanged="OnTemplateKeySelected" ValueExpression="@(() => _upsertModel.TemplateKey)" Options="@CreateOptions" /><span class="text-xs text-muted">@GetTemplateKeyHelperText()</span><ValidationMessage For="@(() => _upsertModel.TemplateKey)" /></div>
-                            }
-                            else
-                            {
-                                <div class="grid gap-1 text-sm"><label for="email-key">Template key</label><span class="rounded-md border border-line px-3 py-2">@GetKeyDisplayName(_upsertModel.TemplateKey)</span></div>
-                            }
-
-                            <div class="grid gap-1 text-sm"><label class="grid gap-1">Display name *<InputText class="@EmailField" @bind-Value="_upsertModel.DisplayName" /></label><ValidationMessage For="@(() => _upsertModel.DisplayName)" /></div>
-
-                            <div class="grid gap-1 text-sm"><label class="grid gap-1">Description *<InputTextArea class="@EmailField" rows="2" @bind-Value="_upsertModel.Description" /></label><ValidationMessage For="@(() => _upsertModel.Description)" /></div>
-
-                            <div class="grid gap-1 text-sm"><label class="grid gap-1">Subject *<input class="@EmailField" @bind="_upsertModel.Subject" @bind:event="oninput" @bind:after="ScheduleLivePreviewRefresh" /></label><ValidationMessage For="@(() => _upsertModel.Subject)" /></div>
-
-                            <div class="grid gap-1 text-sm"><label class="grid gap-1">Header headline *<input class="@EmailField" @bind="_upsertModel.Headline" @bind:event="oninput" @bind:after="ScheduleLivePreviewRefresh" /></label><ValidationMessage For="@(() => _upsertModel.Headline)" /></div>
-
-                            <div class="grid gap-1 text-sm"><label class="grid gap-1">Preheader<input class="@EmailField" @bind="_upsertModel.Preheader" @bind:event="oninput" @bind:after="ScheduleLivePreviewRefresh" /></label><ValidationMessage For="@(() => _upsertModel.Preheader)" /></div>
-
-                            <div class="grid gap-1 text-sm"><label class="grid gap-1">Token<InputText class="@EmailField" @bind-Value="_upsertModel.AvailableTokensText" @bind-Value:after="ScheduleLivePreviewRefresh" /></label><span class="text-xs text-muted">Comma-separated placeholders used in this template</span><ValidationMessage For="@(() => _upsertModel.AvailableTokensText)" /></div>
-
-                            <div class="grid gap-1 text-sm"><label class="grid gap-1">Body HTML *<textarea class="@EmailField" rows="10" @bind="_upsertModel.BodyHtml" @bind:event="oninput" @bind:after="ScheduleLivePreviewRefresh"></textarea></label><ValidationMessage For="@(() => _upsertModel.BodyHtml)" /></div>
-
-                            <div class=" flex flex-wrap items-center gap-2">
-                                <p class="@BodyCharacterCountClass">@BodyPlainTextLength / 5000 characters</p>
-                            </div>
-
-                            <div class="grid gap-2 sm:grid-cols-2">
-                                <div>
-                                    <div class="grid gap-1 text-sm"><label class="grid gap-1">Button label<input class="@EmailField" @bind="_upsertModel.ButtonLabel" @bind:event="oninput" @bind:after="ScheduleLivePreviewRefresh" /></label><ValidationMessage For="@(() => _upsertModel.ButtonLabel)" /></div>
-                                </div>
-                                <div>
-                                    <div class="grid gap-1 text-sm"><label class="grid gap-1">Button link token<input class="@EmailField" @bind="_upsertModel.ButtonLinkToken" @bind:event="oninput" @bind:after="ScheduleLivePreviewRefresh" /></label><ValidationMessage For="@(() => _upsertModel.ButtonLinkToken)" /></div>
-                                </div>
-                            </div>
-
-                            <label class="flex items-center gap-2 text-sm"><InputCheckbox @bind-Value="_upsertModel.IsActive" class="size-4 accent-primary" /> Active</label>
-
-                            @if (!_isCreate && _upsertModel.AvailableTokens.Count > 0)
-                            {
-                                <p class="email-token-hint">Available tokens</p>
-                                <div class=" flex flex-wrap items-center gap-2">
-                                    @foreach (var token in _upsertModel.AvailableTokens)
-                                    {
-                                        <span class="rounded-md border border-line bg-canvas px-2 py-1 text-xs">@token</span>
-                                    }
-                                </div>
-                            }
-
-                        </div>
-                    </div>
-
-                    <div class="email-slide-panel-footer">
-                        <div class=" flex flex-wrap items-center gap-2">
-                            <AppButton OnClick="HidePanel" Disabled="@_saving" Secondary>Cancel</AppButton>
-                            <span class="flex-1"></span>
-                            <AppButton Type="submit" Loading="@_saving" Disabled="@(BodyPlainTextLength > 5000)"><AppIcon Name="save" />
-                                @(_saving ? "Saving..." : (_isCreate ? "Save" : "Update"))
-                            </AppButton>
-                        </div>
-                    </div>
-                </EditForm>
-                </div>
+<AppDrawer Open="@_panelVisible" MaxWidthClass="max-w-[34rem]" Label="@(_isCreate ? "Add Template" : "Update Template")" OnClose="CancelPanel">
+    <EditForm Model="_upsertModel" OnValidSubmit="SaveTemplateAsync" class="flex h-full min-h-0 flex-col" novalidate>
+        <FluentValidationValidator />
+        <header class="flex shrink-0 items-center justify-between gap-3 border-b border-line px-5 py-4">
+            <div>
+                <h2 class="text-lg font-bold">@(_isCreate ? "Add Template" : "Update Template")</h2>
+                <p class="mt-0.5 text-sm text-muted">@(_isCreate ? "Configure subject, body, and tokens for a new email." : "Save changes to subject, body, or tokens.")</p>
             </div>
+            <AppButton Secondary aria-label="Close panel" Disabled="@_saving" OnClick="CancelPanel"><AppIcon Name="close" /></AppButton>
+        </header>
+        <div class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto overscroll-contain p-5">
+            <div class="grid gap-1 text-sm"><label for="email-channel" class="font-medium">Notification type</label><AppSelect TValue="NotificationType" id="email-channel" class="w-full" Value="@_upsertModel.NotificationType" ValueChanged="OnNotificationTypeChanged" ValueExpression="@(() => _upsertModel.NotificationType)" Options="@ChannelOptions" Disabled="@(!_isCreate)" /></div>
+
+            @if (_isCreate)
+            {
+                <div class="grid gap-1 text-sm"><label for="email-key" class="font-medium">Template key *</label><AppSelect TValue="string" id="email-key" class="w-full" Value="@GetSelectedTemplateKey()" ValueChanged="OnTemplateKeySelected" ValueExpression="@(() => _upsertModel.TemplateKey)" Options="@CreateOptions" /><span class="text-xs text-muted">@GetTemplateKeyHelperText()</span><ValidationMessage For="@(() => _upsertModel.TemplateKey)" /></div>
+            }
+            else
+            {
+                <div class="grid gap-1 text-sm"><label for="email-key" class="font-medium">Template key</label><span class="min-h-10 rounded-md border border-line bg-canvas px-3 py-2 text-sm">@GetKeyDisplayName(_upsertModel.TemplateKey)</span></div>
+            }
+
+            <div class="grid gap-1 text-sm"><label class="grid gap-1 font-medium">Display name *<InputText class="@EmailField" @bind-Value="_upsertModel.DisplayName" /></label><ValidationMessage For="@(() => _upsertModel.DisplayName)" /></div>
+
+            <div class="grid gap-1 text-sm"><label class="grid gap-1 font-medium">Description *<InputTextArea class="@EmailField" rows="2" @bind-Value="_upsertModel.Description" /></label><ValidationMessage For="@(() => _upsertModel.Description)" /></div>
+
+            <div class="grid gap-1 text-sm"><label class="grid gap-1 font-medium">Subject *<input class="@EmailField" @bind="_upsertModel.Subject" @bind:event="oninput" @bind:after="ScheduleLivePreviewRefresh" /></label><ValidationMessage For="@(() => _upsertModel.Subject)" /></div>
+
+            <div class="grid gap-1 text-sm"><label class="grid gap-1 font-medium">Header headline *<input class="@EmailField" @bind="_upsertModel.Headline" @bind:event="oninput" @bind:after="ScheduleLivePreviewRefresh" /></label><ValidationMessage For="@(() => _upsertModel.Headline)" /></div>
+
+            <div class="grid gap-1 text-sm"><label class="grid gap-1 font-medium">Preheader<input class="@EmailField" @bind="_upsertModel.Preheader" @bind:event="oninput" @bind:after="ScheduleLivePreviewRefresh" /></label><ValidationMessage For="@(() => _upsertModel.Preheader)" /></div>
+
+            <div class="grid gap-1 text-sm"><label class="grid gap-1 font-medium">Token<InputText class="@EmailField" @bind-Value="_upsertModel.AvailableTokensText" @bind-Value:after="ScheduleLivePreviewRefresh" /></label><span class="text-xs text-muted">Comma-separated placeholders used in this template</span><ValidationMessage For="@(() => _upsertModel.AvailableTokensText)" /></div>
+
+            <div class="grid gap-1 text-sm"><label class="grid gap-1 font-medium">Body HTML *<textarea class="@EmailField" rows="10" @bind="_upsertModel.BodyHtml" @bind:event="oninput" @bind:after="ScheduleLivePreviewRefresh"></textarea></label><ValidationMessage For="@(() => _upsertModel.BodyHtml)" /></div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <p class="@BodyCharacterCountClass">@BodyPlainTextLength / 5000 characters</p>
+            </div>
+
+            <div class="grid gap-2 sm:grid-cols-2">
+                <div class="grid gap-1 text-sm"><label class="grid gap-1 font-medium">Button label<input class="@EmailField" @bind="_upsertModel.ButtonLabel" @bind:event="oninput" @bind:after="ScheduleLivePreviewRefresh" /></label><ValidationMessage For="@(() => _upsertModel.ButtonLabel)" /></div>
+                <div class="grid gap-1 text-sm"><label class="grid gap-1 font-medium">Button link token<input class="@EmailField" @bind="_upsertModel.ButtonLinkToken" @bind:event="oninput" @bind:after="ScheduleLivePreviewRefresh" /></label><ValidationMessage For="@(() => _upsertModel.ButtonLinkToken)" /></div>
+            </div>
+
+            <label class="flex items-center gap-2 text-sm"><InputCheckbox @bind-Value="_upsertModel.IsActive" class="size-4 accent-primary" /> Active</label>
+
+            @if (!_isCreate && _upsertModel.AvailableTokens.Count > 0)
+            {
+                <p class="email-token-hint">Available tokens</p>
+                <div class="flex flex-wrap items-center gap-2">
+                    @foreach (var token in _upsertModel.AvailableTokens)
+                    {
+                        <span class="rounded-md border border-line bg-canvas px-2 py-1 text-xs">@token</span>
+                    }
+                </div>
+            }
         </div>
-    </div>
-}
+        <footer class="flex shrink-0 justify-between gap-2 border-t border-line px-5 py-3">
+            <AppButton OnClick="CancelPanel" Disabled="@_saving" Secondary>Cancel</AppButton>
+            <AppButton Type="submit" Loading="@_saving" Disabled="@(BodyPlainTextLength > 5000)"><AppIcon Name="save" />
+                @(_saving ? "Saving..." : (_isCreate ? "Save" : "Update"))
+            </AppButton>
+        </footer>
+    </EditForm>
+</AppDrawer>
 
 @if (_previewVisible)
 {
@@ -263,7 +233,7 @@
 </ConfirmationModal>
 
 @code {
-    private const string EmailField = "min-h-9 w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-sm text-ink";
+    private const string EmailField = "min-h-10 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/75 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60";
     private static readonly AppSelectOption[] FilterOptions =
         [AppSelectOption.From("", "All templates"), .. Enum.GetValues<EmailTemplateType>().Select(x => AppSelectOption.From(x, x.ToDisplayName()))];
     private static readonly AppSelectOption[] ChannelOptions = Enum.GetValues<NotificationType>()
@@ -324,7 +294,6 @@
     private bool _saving;
     private bool _deleting;
     private bool _panelVisible;
-    private bool _panelClosing;
     private bool _isCreate;
     private string? _loadError;
     private EmailTemplateListItem? _templateToDelete;
@@ -338,7 +307,7 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        var shouldLock = (_panelVisible && !_panelClosing) || _previewVisible;
+        var shouldLock = _previewVisible;
         if (shouldLock == _bodyScrollLocked)
             return;
 
@@ -441,7 +410,6 @@
             IsActive = true,
             NotificationType = NotificationType.Email
         };
-        _panelClosing = false;
         _panelVisible = true;
     }
 
@@ -468,7 +436,6 @@
 
             _isCreate = false;
             _upsertModel = EmailTemplateDetailDto.ToFormModel(detail);
-            _panelClosing = false;
             _panelVisible = true;
         }
         catch (Exception ex)
@@ -477,17 +444,13 @@
         }
     }
 
-    private async Task HidePanel()
-    {
-        if (_panelClosing)
-            return;
+    private Task CancelPanel() => _saving ? Task.CompletedTask : HidePanel();
 
-        _panelClosing = true;
-        StateHasChanged();
-        await Task.Delay(300);
+    private Task HidePanel()
+    {
         _panelVisible = false;
-        _panelClosing = false;
         _upsertModel = new UpsertEmailTemplateFormModel();
+        return Task.CompletedTask;
     }
 
     private async Task SaveTemplateAsync()

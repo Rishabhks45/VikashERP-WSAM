@@ -19,7 +19,7 @@
     <dl aria-label="Category summary" class="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3" aria-busy="@_loading.ToString().ToLowerInvariant()">
         @foreach (var metric in Metrics)
         {
-            <div class="@("flex items-center justify-between px-3 py-3 sm:block sm:px-4" + PanelClass)">
+            <div class="@("flex items-center justify-between px-3 py-3 sm:block sm:px-4 " + PanelClass)">
                 <dt class="text-sm font-medium text-muted">@metric.Label</dt>
                 <dd class="text-xl font-semibold tabular-nums text-ink sm:mt-2">
                     @if (_loading)
@@ -76,7 +76,7 @@
             </header>
             @if (_dialogMessage is not null)
             {
-                <div role="alert" class="@("mx-4 mt-3" + ErrorBox)">@_dialogMessage</div>
+                <div role="alert" class="@("mx-4 mt-3 " + ErrorBox)">@_dialogMessage</div>
             }
             @if (_pendingDelete is not null)
             {
@@ -92,7 +92,7 @@
                     <div class="space-y-4 px-4 py-4">
                         <div>
                             <label for="category-name" class="mb-1 block text-sm font-medium text-ink">Category name <span aria-hidden="true">*</span></label>
-                            <input @ref="_dialogFocus" id="category-name" class="@("w-full" + InputClass)" placeholder="E.g. TMT Bars" @bind="_editModel.Name" required readonly="@_mutating" />
+                            <input @ref="_dialogFocus" id="category-name" class="@("w-full " + InputClass)" placeholder="E.g. TMT Bars" @bind="_editModel.Name" required readonly="@_mutating" />
                         </div>
                         <label class="flex items-center justify-between gap-3 rounded-lg bg-canvas p-3 text-sm">
                             <span>
@@ -118,7 +118,7 @@
     private const string PrimaryButton ="inline-flex min-h-10 items-center justify-center gap-2 rounded-md bg-primary px-3 text-sm font-semibold text-white hover:bg-primary-hover focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:opacity-50 aria-disabled:opacity-50";
     private const string SecondaryButton ="inline-flex min-h-10 items-center rounded-md border border-transparent px-2.5 text-sm font-medium text-link hover:bg-canvas focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50";
     private const string DangerButton ="inline-flex min-h-10 items-center rounded-md bg-red-700 px-3 text-sm font-semibold text-white hover:bg-red-800 focus-visible:ring-2 focus-visible:ring-red-700 focus-visible:ring-offset-2 disabled:opacity-50 aria-disabled:opacity-50";
-    private const string InputClass ="min-h-10 rounded-md border border-line bg-surface px-3 text-sm text-ink focus-visible:ring-2 focus-visible:ring-primary";
+    private const string InputClass = "min-h-10 rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/75 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60";
     private const string ActiveBadge ="inline-flex rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-900 dark:bg-emerald-900 dark:text-emerald-100";
     private const string InactiveBadge ="inline-flex rounded-full bg-canvas px-2 py-0.5 text-xs font-medium text-ink";
     private const string ErrorBox ="flex flex-wrap items-center justify-between gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-100";

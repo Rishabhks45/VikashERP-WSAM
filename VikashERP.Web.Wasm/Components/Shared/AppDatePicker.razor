@@ -2,13 +2,13 @@
 @typeparam TValue
 @inherits InputBase<TValue>
 
-<div class="inline-grid min-w-0 max-w-full">
+<div class="@($"min-w-0 max-w-full {(IsFullWidth ? "grid w-full" : "inline-grid")}")">
     @if (!string.IsNullOrWhiteSpace(Label))
     {
         <label class="mb-1 text-sm font-medium" for="@TriggerId">@Label</label>
     }
     <button type="button" id="@TriggerId" @attributes="TriggerAttributes" disabled="@Disabled"
-            class="@($"inline-flex min-h-9 min-w-0 items-center justify-between gap-2 rounded-md border border-line bg-surface px-3 py-1.5 text-left text-sm font-normal tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60 {CssClass}")"
+            class="@($"inline-flex min-h-10 min-w-0 items-center justify-between gap-2 rounded-md border border-line bg-surface px-3 py-2 text-left text-sm font-normal tabular-nums text-ink transition-colors hover:border-muted/60 focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60 {CssClass}")"
             data-date-trigger popovertarget="@PanelId" aria-haspopup="dialog" aria-expanded="false" aria-controls="@PanelId">
         <span>@(SelectedDate?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "Select date")</span>
         <svg class="size-4 shrink-0 text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -16,7 +16,7 @@
         </svg>
     </button>
     <div id="@PanelId" popover="auto" role="dialog" aria-label="Choose date" data-date-panel
-         class="fixed inset-auto m-0 max-w-[calc(100vw-1rem)] overflow-auto rounded-lg border border-line bg-surface p-2 text-sm text-ink shadow-lg">
+         class="fixed inset-auto m-0 max-w-[calc(100vw-1rem)] overflow-auto rounded-lg border border-line bg-surface p-2.5 text-sm text-ink shadow-xl">
         <div class="flex items-center justify-between gap-1">
             <button type="button" aria-label="@(_showYears ? "Previous years" : "Previous month")" disabled="@(!CanNavigate(-1))" class="@NavClass" @onclick="() => Move(-1)">‹</button>
             <button type="button" @ref="_yearToggle" class="@($"{NavClass} font-semibold")"
@@ -83,6 +83,7 @@
 
     private const string NavClass = "min-h-8 rounded-md px-2 text-link hover:bg-canvas focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-35";
     private readonly string _id = $"app-date-{Guid.NewGuid():N}";
+    private bool IsFullWidth => CssClass?.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains("w-full") == true;
     private string TriggerId => AdditionalAttributes?.TryGetValue("id", out var id) == true && id is string value ? value : _id;
     private string PanelId => $"{TriggerId}-calendar";
     private IReadOnlyDictionary<string, object>? TriggerAttributes => AdditionalAttributes?

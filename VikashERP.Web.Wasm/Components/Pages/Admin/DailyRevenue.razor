@@ -26,7 +26,7 @@
         <div class="drv3-header-right">
             <div class="drv3-toolbar-controls">
                 <div class="drv3-search-wrap erp-search-field erp-search-field--short">
-                    <input type="search" aria-label="Search customer or invoice" class="drv3-search w-full rounded-md border border-line bg-surface px-3 py-2" value="@_searchQuery" @oninput="e => OnSearchChanged(e.Value?.ToString() ?? string.Empty)" placeholder="Search customer, invoice..." />
+                    <input type="search" aria-label="Search customer or invoice" class="drv3-search min-h-10 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/75 focus-visible:outline-2 focus-visible:outline-primary" value="@_searchQuery" @oninput="e => OnSearchChanged(e.Value?.ToString() ?? string.Empty)" placeholder="Search customer, invoice..." />
                 </div>
                 <div class="drv3-date-wrap">
                     <AppDatePicker @bind-Value="SelectedDate" aria-label="Revenue date" class="drv3-date" />

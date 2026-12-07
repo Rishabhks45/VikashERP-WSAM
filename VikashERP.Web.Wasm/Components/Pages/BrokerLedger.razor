@@ -193,7 +193,7 @@ else if (_hasGenerated)
 @code {
     private List<BrokerListDto> _brokers = new();
     private BrokerListDto? _selectedBroker;
-    private const string Field = "w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary";
+    private const string Field = "min-h-10 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60";
     private Guid _selectedBrokerId;
     private DateTime? _startDate = DateTime.Today.AddDays(-30);
     private DateTime? _endDate = DateTime.Today;

@@ -2,33 +2,40 @@
 @inherits InputBase<TValue>
 @using System.Globalization
 
-<div class="inline-grid min-w-0 max-w-full align-middle">
-    <button type="button" id="@TriggerId" class="@($"inline-flex min-h-9 min-w-0 max-w-full items-center justify-between gap-2 rounded-md border border-line bg-surface px-2.5 py-1.5 text-left text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60 {CssClass}")"
+<div class="@($"min-w-0 max-w-full align-middle {(IsFullWidth ? "grid w-full" : "inline-grid")}")">
+    <button type="button" id="@TriggerId" class="@($"inline-flex min-h-10 min-w-0 max-w-full items-center justify-between gap-2 rounded-md border border-line bg-surface px-3 py-2 text-left text-sm text-ink transition-colors hover:border-muted/60 focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60 {CssClass}")"
             @attributes="TriggerAttributes" disabled="@Disabled" data-app-select-trigger
             popovertarget="@PanelId" aria-expanded="false" aria-controls="@PanelId">
         <span class="min-w-0 truncate">@SelectedLabel</span>
         <svg class="size-4 shrink-0 text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
     </button>
     <div id="@PanelId" popover="auto" role="group" aria-labelledby="@TriggerId" data-app-select-panel
-         class="fixed inset-auto z-50 m-0 max-h-64 overflow-y-auto overscroll-contain rounded-md border border-line bg-surface p-1 text-ink shadow-lg">
+         class="fixed inset-auto z-50 m-0 max-h-64 overflow-y-auto overscroll-contain rounded-lg border border-line bg-surface p-1.5 text-ink shadow-xl">
         @if (Searchable)
         {
-            <div class="sticky top-0 z-10 bg-surface p-1">
+            <div class="sticky top-0 z-10 mb-1 border-b border-line bg-surface px-0.5 pb-1.5 pt-0.5">
                 <input type="search" autocomplete="off" data-app-select-search aria-label="@SearchPlaceholder"
-                       placeholder="@SearchPlaceholder" class="min-h-9 w-full rounded-md border border-line bg-surface px-2.5 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary" />
+                       placeholder="@SearchPlaceholder" class="min-h-9 w-full rounded-md border border-line bg-canvas px-2.5 py-1.5 text-sm text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-primary" />
             </div>
             <p data-app-select-empty hidden role="status" class="px-2.5 py-2 text-sm text-muted">No matching options</p>
         }
         @foreach (var option in Options)
         {
+            var selected = IsSelected(option);
             <button type="button" tabindex="-1" disabled="@option.Disabled"
-                    aria-pressed="@IsSelected(option)" data-app-select-option data-app-select-search-text="@(Searchable ? option.SearchText : null)"
-                    class="block w-full rounded px-2.5 py-1.5 text-left text-sm break-words hover:bg-canvas focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60 aria-pressed:font-semibold aria-pressed:text-link"
-                    @onclick="() => Pick(option)">@option.Label</button>
+                    aria-pressed="@selected" data-app-select-option data-app-select-search-text="@(Searchable ? option.SearchText : null)"
+                    class="flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-sm break-words transition-colors hover:bg-canvas focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50 aria-pressed:bg-canvas aria-pressed:font-semibold aria-pressed:text-link"
+                    @onclick="() => Pick(option)">
+                <span class="min-w-0 flex-1">@option.Label</span>
+                @if (selected)
+                {
+                    <svg class="size-4 shrink-0 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                }
+            </button>
         }
         @if (Options.Count == 0)
         {
-            <span class="block px-2.5 py-1.5 text-sm text-muted">No options available</span>
+            <span class="block px-2.5 py-2 text-sm text-muted">No options available</span>
         }
     </div>
 </div>
@@ -41,6 +48,7 @@
     [Parameter] public string Placeholder { get; set; } = "Select…";
 
     private readonly string _generatedId = $"app-select-{Guid.NewGuid():N}";
+    private bool IsFullWidth => CssClass?.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains("w-full") == true;
     private string TriggerId => AdditionalAttributes?.TryGetValue("id", out var id) == true && id is string value ? value : _generatedId;
     private string PanelId => $"{TriggerId}-options";
     private IReadOnlyDictionary<string, object>? TriggerAttributes => AdditionalAttributes?

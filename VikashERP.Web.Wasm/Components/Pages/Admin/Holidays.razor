@@ -1,13 +1,11 @@
 @page "/admin/holidays"
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
-@implements IAsyncDisposable
 @using System.Net.Http.Json
 @using VikashERP.Web.Wasm.Services.Interfaces
 @using VikashERP.Web.Wasm.Models
 @using VikashERP.Web.Wasm.Validation
 @inject IHolidayWebService HolidayWebService
 @inject INotificationService NotificationService
-@inject IJSRuntime JSRuntime
 
 <PageTitle>Holiday Calendar - The Iron Ledger</PageTitle>
 
@@ -512,81 +510,64 @@
     }
 </div>
 
-<!-- Slide-out Creation & Edit Drawer -->
-@if (_drawerOpen)
-{
-    <div class="email-slide-overlay @(_drawerClosing ? "fade-out" : "fade-in")" @onclick="CloseDrawer">
-        <div class="email-slide-panel @(_drawerClosing ? "slide-out-right" : "slide-in-right")" @onclick:stopPropagation="true">
-            <div class="email-slide-panel-inner">
-                <div class="et-drawer-header">
-                    <div class="et-drawer-header-main">
-                        <div class="et-drawer-header-icon">
-                            <AppIcon Name="calendar" />
-                        </div>
-                        <div class="et-drawer-header-copy">
-                            <h2 class="et-drawer-header-title">@(_isNewHoliday ? "Log Holiday" : "Modify Holiday details")</h2>
-                            <p class="et-drawer-header-sub">
-                                @(_isNewHoliday ? "Add a new calendar closure/holiday." : "Update details for this holiday configuration.")
-                            </p>
-                        </div>
-                    </div>
-                    <button type="button" class="et-drawer-close" aria-label="Close panel" @onclick="CloseDrawer">
-                        <AppIcon Name="close" />
-                    </button>
-                </div>
-
-                <div class="email-slide-panel-main">
-                    <EditForm Model="@_editModel" OnValidSubmit="SaveHolidayAsync" Class="email-slide-panel-form" novalidate>
-                        <FluentValidationValidator />
-                        <div class="email-slide-panel-body" tabindex="-1">
-                            <div class="grid gap-3">
-                                <div><label class="grid gap-1 text-sm font-medium text-ink">Holiday Name *<InputText @bind-Value="_editModel.Name" class="w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary" /></label>
-                                    <ValidationMessage For="@(() => _editModel.Name)" />
-                                </div>
-
-                                <div><div class="grid gap-1 text-sm font-medium text-ink"><span>Holiday Date *</span><AppDatePicker @bind-Value="_editModel.Date" class="w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary"  aria-label="Holiday date" /></div>
-                                    <ValidationMessage For="@(() => _editModel.Date)" />
-                                </div>
-
-                                <div class="grid gap-1 text-sm font-medium text-ink">Category
-                                @{
-                                    var selectOptions2 = new List<AppSelectOption>();
-                                    selectOptions2.Add(AppSelectOption.From("National", "National"));
-                                    selectOptions2.Add(AppSelectOption.From("Regional", "Regional"));
-                                    selectOptions2.Add(AppSelectOption.From("Company", "Company"));
-                                }
-                                <AppSelect @bind-Value="_editModel.Category" class="w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary" aria-label="Category" Options="@selectOptions2" />
-</div>
-
-                                <label class="flex items-center gap-2 text-sm text-ink"><input type="checkbox" @bind="_editModel.IsRecurring" class="size-4 accent-primary" /> Repeats Annually (Recurring)</label>
-
-                                <div><label class="grid gap-1 text-sm font-medium text-ink">Remarks / Descriptions<InputTextArea @bind-Value="_editModel.Description" class="w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary" /></label>
-                                    <ValidationMessage For="@(() => _editModel.Description)" />
-                                </div>
-
-                                <label class="flex items-center gap-2 text-sm text-ink"><input type="checkbox" @bind="_editModel.IsActive" class="size-4 accent-primary" /> Is Active</label>
-                            </div>
-                        </div>
-
-                        <div class="email-slide-panel-footer">
-                            <div class="flex flex-wrap justify-end gap-2">
-                                <AppButton Secondary Disabled="_saving" OnClick="CloseDrawer">Cancel</AppButton>
-                                @if (!_isNewHoliday)
-                                {
-                                    <AppButton Secondary Disabled="_saving" OnClick="@(() => ConfirmDeleteAsync())">Delete</AppButton>
-                                }
-                                <span class="grow"></span>
-                                <AppButton Type="submit" Loading="_saving">
-                                    @(_saving ? "Processing..." : (_isNewHoliday ? "Save Holiday" : "Update Holiday"))
-                                </AppButton>
-                            </div>
-                        </div>
-                    </EditForm>
-                </div>
+<AppDrawer Open="@_drawerOpen" Label="@(_isNewHoliday ? "Log Holiday" : "Modify Holiday details")" OnClose="CancelDrawer">
+    <EditForm Model="@_editModel" OnValidSubmit="SaveHolidayAsync" class="flex h-full min-h-0 flex-col" novalidate>
+        <FluentValidationValidator />
+        <header class="flex shrink-0 items-center justify-between gap-3 border-b border-line px-5 py-4">
+            <div>
+                <h2 class="text-lg font-bold">@(_isNewHoliday ? "Log Holiday" : "Modify Holiday details")</h2>
+                <p class="mt-0.5 text-sm text-muted">@(_isNewHoliday ? "Add a new calendar closure/holiday." : "Update details for this holiday configuration.")</p>
             </div>
+            <AppButton Secondary aria-label="Close panel" Disabled="@_saving" OnClick="CancelDrawer"><AppIcon Name="close" /></AppButton>
+        </header>
+        <div class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto overscroll-contain p-5">
+            <div>
+                <label class="grid gap-1 text-sm font-medium text-ink">Holiday Name *<InputText @bind-Value="_editModel.Name" class="min-h-10 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/75 focus-visible:outline-2 focus-visible:outline-primary" /></label>
+                <ValidationMessage For="@(() => _editModel.Name)" />
+            </div>
+
+            <div>
+                <div class="grid gap-1 text-sm font-medium text-ink">
+                    <span>Holiday Date *</span>
+                    <AppDatePicker @bind-Value="_editModel.Date" class="w-full" aria-label="Holiday date" />
+                </div>
+                <ValidationMessage For="@(() => _editModel.Date)" />
+            </div>
+
+            <div class="grid gap-1 text-sm font-medium text-ink">
+                <span>Category</span>
+                @{
+                    var selectOptions2 = new List<AppSelectOption>();
+                    selectOptions2.Add(AppSelectOption.From("National", "National"));
+                    selectOptions2.Add(AppSelectOption.From("Regional", "Regional"));
+                    selectOptions2.Add(AppSelectOption.From("Company", "Company"));
+                }
+                <AppSelect @bind-Value="_editModel.Category" class="w-full" aria-label="Category" Options="@selectOptions2" />
+            </div>
+
+            <label class="flex items-center gap-2 text-sm text-ink"><input type="checkbox" @bind="_editModel.IsRecurring" class="size-4 accent-primary" /> Repeats Annually (Recurring)</label>
+
+            <div>
+                <label class="grid gap-1 text-sm font-medium text-ink">Remarks / Descriptions<InputTextArea @bind-Value="_editModel.Description" class="min-h-10 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/75 focus-visible:outline-2 focus-visible:outline-primary" rows="3" /></label>
+                <ValidationMessage For="@(() => _editModel.Description)" />
+            </div>
+
+            <label class="flex items-center gap-2 text-sm text-ink"><input type="checkbox" @bind="_editModel.IsActive" class="size-4 accent-primary" /> Is Active</label>
         </div>
-    </div>
-}
+        <footer class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line px-5 py-3">
+            <div class="flex items-center gap-2">
+                <AppButton Secondary Disabled="_saving" OnClick="CancelDrawer">Cancel</AppButton>
+                @if (!_isNewHoliday)
+                {
+                    <AppButton Secondary Disabled="_saving" OnClick="@(() => ConfirmDeleteAsync())">Delete</AppButton>
+                }
+            </div>
+            <AppButton Type="submit" Loading="_saving">
+                @(_saving ? "Processing..." : (_isNewHoliday ? "Save Holiday" : "Update Holiday"))
+            </AppButton>
+        </footer>
+    </EditForm>
+</AppDrawer>
 
 <ConfirmationModal IsVisible="@_showDeleteModal"
                    Title="Delete Holiday"
@@ -607,8 +588,6 @@
     private bool _inlineSaving = false;
 
     private bool _drawerOpen = false;
-    private bool _drawerClosing = false;
-    private bool _bodyScrollLocked = false;
     private bool _isNewHoliday = true;
     private HolidayFormModel _editModel = new();
     private HolidayFormModel _inlineModel = new() { Date = DateOnly.FromDateTime(DateTime.Today), Category = "Regional" };
@@ -768,17 +747,12 @@
         _drawerOpen = true;
     }
 
-    private async Task CloseDrawer()
+    private Task CancelDrawer()
     {
-        if (_drawerClosing)
-            return;
-
-        _drawerClosing = true;
-        StateHasChanged();
-        await Task.Delay(300);
+        if (_saving) return Task.CompletedTask;
         _drawerOpen = false;
-        _drawerClosing = false;
         _editModel = new HolidayFormModel();
+        return Task.CompletedTask;
     }
 
     private async Task SaveInlineHolidayAsync()
@@ -945,33 +919,6 @@
         {
             _deletingProcess = false;
             StateHasChanged();
-        }
-    }
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        var shouldLock = _drawerOpen && !_drawerClosing;
-        if (shouldLock == _bodyScrollLocked)
-            return;
-
-        _bodyScrollLocked = shouldLock;
-        await JSRuntime.InvokeVoidAsync("eval", shouldLock
-            ? "document.documentElement.classList.add('email-panel-open');document.body.classList.add('email-panel-open')"
-            : "document.documentElement.classList.remove('email-panel-open');document.body.classList.remove('email-panel-open')");
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        if (!_bodyScrollLocked)
-            return;
-
-        try
-        {
-            await JSRuntime.InvokeVoidAsync("eval", "document.documentElement.classList.remove('email-panel-open');document.body.classList.remove('email-panel-open')");
-        }
-        catch
-        {
-            // Ignored if JS runtime is disconnected during disposal
         }
     }
 

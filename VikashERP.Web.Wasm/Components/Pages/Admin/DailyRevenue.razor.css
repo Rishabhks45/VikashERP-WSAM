@@ -142,8 +142,8 @@
 .drv3-date-wrap input,
 .drv3-date input {
     color: var(--drv3-input-text) !important;
-    font-size: 0.78rem !important;
-    line-height: 1.2 !important;
+    font-size: 0.875rem !important;
+    line-height: 1.25rem !important;
 }
 
 .drv3-date input {
@@ -152,7 +152,7 @@
 }
 
 .drv3-search input::placeholder {
-    font-size: 0.78rem !important;
+    font-size: 0.875rem !important;
     opacity: 0.75;
 }
 

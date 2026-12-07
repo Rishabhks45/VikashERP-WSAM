@@ -49,53 +49,53 @@
                                 selectOptions1.Add(AppSelectOption.From(s.Id, s.Name));
                             }
                         }
-                        <AppSelect @bind-Value="purchaseDto.SupplierId" aria-label="Supplier *" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" Options="@selectOptions1" />
+                        <AppSelect @bind-Value="purchaseDto.SupplierId" aria-label="Supplier *" class="w-full" Options="@selectOptions1" />
 </div>
 
-                        <label class="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted">Invoice Number *<input type="text" @bind="purchaseDto.InvoiceNumber" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Invoice Number *" placeholder="INV-1234" /></label>
+                        <label class="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted">Invoice Number *<input type="text" @bind="purchaseDto.InvoiceNumber" class="min-h-10 w-full min-w-0 rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/75 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Invoice Number *" placeholder="INV-1234" /></label>
 
-                        <div class="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted"><span>Invoice Date *</span><AppDatePicker @bind-Value="invoiceDate" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Invoice Date *"  /></div>
+                        <div class="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted"><span>Invoice Date *</span><AppDatePicker @bind-Value="invoiceDate" class="w-full" aria-label="Invoice Date *"  /></div>
 
-                        <label class="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted">Vehicle No.<input type="text" @bind="purchaseDto.VehicleNumber" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Vehicle No." placeholder="UP 14 AB 1234" /></label>
+                        <label class="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted">Vehicle No.<input type="text" @bind="purchaseDto.VehicleNumber" class="min-h-10 w-full min-w-0 rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/75 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Vehicle No." placeholder="UP 14 AB 1234" /></label>
 
-                        <label class="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted">Remarks<textarea rows="2" @bind="purchaseDto.Remarks" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Remarks" placeholder="Optional notes"></textarea></label>
+                        <label class="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted">Remarks<textarea rows="2" @bind="purchaseDto.Remarks" class="w-full min-w-0 rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/75 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Remarks" placeholder="Optional notes"></textarea></label>
 
                         <div style="display:flex; gap:0.4rem;">
-                            <label class="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted">Freight ₹<input type="number" @bind="purchaseDto.FreightCharge" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Freight ₹" min="0" step="any" /></label>
-                            <label class="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted">Loading ₹<input type="number" @bind="purchaseDto.LoadingCharge" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Loading ₹" min="0" step="any" /></label>
+                            <label class="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted">Freight ₹<input type="number" @bind="purchaseDto.FreightCharge" class="min-h-10 w-full min-w-0 rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Freight ₹" min="0" step="any" /></label>
+                            <label class="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted">Loading ₹<input type="number" @bind="purchaseDto.LoadingCharge" class="min-h-10 w-full min-w-0 rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Loading ₹" min="0" step="any" /></label>
                         </div>
 
                         <div style="display:flex; gap:0.4rem; margin-top:0.4rem;">
-                            <label class="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted">CGST (+)<input type="number" @bind="purchaseDto.CgstAmount" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="CGST (+)" min="0" step="any" /></label>
-                            <label class="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted">SGST (+)<input type="number" @bind="purchaseDto.SgstAmount" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="SGST (+)" min="0" step="any" /></label>
-                            <label class="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted">Round (+/-)<input type="number" @bind="purchaseDto.RoundingAmount" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Round (+/-)" step="any" /></label>
+                            <label class="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted">CGST (+)<input type="number" @bind="purchaseDto.CgstAmount" class="min-h-10 w-full min-w-0 rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="CGST (+)" min="0" step="any" /></label>
+                            <label class="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted">SGST (+)<input type="number" @bind="purchaseDto.SgstAmount" class="min-h-10 w-full min-w-0 rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="SGST (+)" min="0" step="any" /></label>
+                            <label class="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted">Round (+/-)<input type="number" @bind="purchaseDto.RoundingAmount" class="min-h-10 w-full min-w-0 rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Round (+/-)" step="any" /></label>
                         </div>
 
                         <!-- Net Amount Summary -->
-                        <div style="background:linear-gradient(135deg,rgba(99,102,241,0.08),rgba(139,92,246,0.08)); border:1px solid rgba(99,102,241,0.18); border-radius:8px; padding:0.6rem 0.75rem; margin-top:0.25rem;">
+                        <div class="mt-1 rounded-lg border border-line bg-canvas px-3 py-2.5">
                             <table aria-label="Purchase totals" class="erp-table erp-table--compact w-full border-collapse text-sm tabular-nums">
                                 <tr>
-                                    <td style="color:var(--erp-muted); padding:0.15rem 0;">Items</td>
-                                    <td style="text-align:right; font-weight:500; padding:0.15rem 0;">₹@ItemsTotal.ToString("N2")</td>
+                                    <td class="py-0.5 text-muted">Items</td>
+                                    <td class="py-0.5 text-right font-medium text-ink">₹@ItemsTotal.ToString("N2")</td>
                                 </tr>
                                 <tr>
-                                    <td style="color:var(--erp-muted); padding:0.15rem 0;">Charges (F+L)</td>
-                                    <td style="text-align:right; font-weight:500; padding:0.15rem 0;">₹@((purchaseDto.FreightCharge + purchaseDto.LoadingCharge).ToString("N2"))</td>
+                                    <td class="py-0.5 text-muted">Charges (F+L)</td>
+                                    <td class="py-0.5 text-right font-medium text-ink">₹@((purchaseDto.FreightCharge + purchaseDto.LoadingCharge).ToString("N2"))</td>
                                 </tr>
                                 <tr>
-                                    <td style="color:var(--erp-muted); padding:0.15rem 0;">Taxes (CGST+SGST)</td>
-                                    <td style="text-align:right; font-weight:500; padding:0.15rem 0;">₹@((purchaseDto.CgstAmount + purchaseDto.SgstAmount).ToString("N2"))</td>
+                                    <td class="py-0.5 text-muted">Taxes (CGST+SGST)</td>
+                                    <td class="py-0.5 text-right font-medium text-ink">₹@((purchaseDto.CgstAmount + purchaseDto.SgstAmount).ToString("N2"))</td>
                                 </tr>
                                 <tr>
-                                    <td style="color:var(--erp-muted); padding:0.15rem 0;">Rounding</td>
-                                    <td style="text-align:right; font-weight:500; padding:0.15rem 0;">₹@purchaseDto.RoundingAmount.ToString("N2")</td>
+                                    <td class="py-0.5 text-muted">Rounding</td>
+                                    <td class="py-0.5 text-right font-medium text-ink">₹@purchaseDto.RoundingAmount.ToString("N2")</td>
                                 </tr>
                                 <tr>
-                                    <td colspan="2"><hr style="border:none; border-top:1px solid rgba(99,102,241,0.2); margin:0.3rem 0;" /></td>
+                                    <td colspan="2"><hr class="my-1.5 border-t border-line" /></td>
                                 </tr>
                                 <tr>
-                                    <td style="font-weight:700; color:#6366f1; font-size:0.85rem;">Net Total</td>
-                                    <td style="text-align:right; font-weight:800; color:#6366f1; font-size:1rem;">₹@TotalAmount.ToString("N2")</td>
+                                    <td class="text-sm font-bold text-ink">Net Total</td>
+                                    <td class="text-right text-base font-bold text-ink">₹@TotalAmount.ToString("N2")</td>
                                 </tr>
                             </table>
                         </div>
@@ -136,7 +136,7 @@
                                         selectOptions2.Add(AppSelectOption.From(prod.Id, prod.Name));
                                     }
                                 }
-                                <AppSelect @bind-Value:get="_selectedProductId" @bind-Value:set="OnProductSelected" aria-label="Product" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" Options="@selectOptions2" />
+                                <AppSelect @bind-Value:get="_selectedProductId" @bind-Value:set="OnProductSelected" aria-label="Product" class="w-full" Options="@selectOptions2" />
 </div>
                             </div>
 
@@ -154,7 +154,7 @@
                                         }
                                     }
                                 }
-                                <AppSelect @bind-Value="newItem.ProductVariantId" aria-label="Size / Variant" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" Disabled="@(selectedProductVariants == null || !selectedProductVariants.Any())" Options="@selectOptions3" />
+                                <AppSelect @bind-Value="newItem.ProductVariantId" aria-label="Size / Variant" class="w-full" Disabled="@(selectedProductVariants == null || !selectedProductVariants.Any())" Options="@selectOptions3" />
 </div>
                             </div>
 
@@ -162,7 +162,7 @@
                             @if (newItem.RateOn == RateOn.Pcs)
                             {
                                 <div style="flex:1; min-width:70px;">
-                                    <label class="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted">Qty (Pcs)<input type="number" @bind="newItem.QuantityPcs" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Qty (Pcs)" min="0" step="1" /></label>
+                                    <label class="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted">Qty (Pcs)<input type="number" @bind="newItem.QuantityPcs" class="min-h-10 w-full min-w-0 rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Qty (Pcs)" min="0" step="1" /></label>
                                 </div>
                             }
 
@@ -170,19 +170,19 @@
                             @if (newItem.RateOn == RateOn.Kg)
                             {
                                 <div style="flex:1; min-width:70px;">
-                                    <label class="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted">Weight (Kg)<input type="number" @bind="newItem.WeightKg" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Weight (Kg)" min="0" step="any" /></label>
+                                    <label class="grid min-w-0 flex-1 gap-1 text-xs font-medium text-muted">Weight (Kg)<input type="number" @bind="newItem.WeightKg" class="min-h-10 w-full min-w-0 rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Weight (Kg)" min="0" step="any" /></label>
                                 </div>
                             }
 
                             <!-- Rate + static unit display -->
                             <div style="flex:1.5; min-width:110px;">
-                                <div style="font-size:0.7rem; color:var(--erp-muted); margin-bottom:2px; font-weight:500;">Rate</div>
-                                <div style="display:flex; align-items:center; gap:0; border:1px solid var(--erp-line); border-radius:8px; overflow:hidden; height:36px;">
+                                <div class="mb-1 text-xs font-medium text-muted">Rate</div>
+                                <div class="flex min-h-10 items-center overflow-hidden rounded-md border border-line bg-surface focus-within:outline-2 focus-within:outline-primary">
                                     <input type="number" min="0" step="0.01"
                                            aria-label="Rate" value="@newItem.Rate"
                                            @onchange="@OnRateChanged"
-                                           style="flex:1; border:none; outline:none; padding:0 0.5rem; font-size:0.85rem; height:100%; background:transparent; color:var(--erp-ink); min-width:50px;" />
-                                    <div style="padding:0 0.75rem; display:flex; align-items:center; height:100%; border-left:1px solid var(--erp-line); font-size:0.75rem; font-weight:700; color:var(--erp-muted); background:var(--erp-canvas); white-space:nowrap;">
+                                           class="h-full min-w-12 flex-1 border-0 bg-transparent px-3 py-2 text-sm text-ink outline-none" />
+                                    <div class="flex h-full items-center border-l border-line bg-canvas px-3 text-xs font-bold whitespace-nowrap text-muted">
                                         /@newItem.RateOn.ToString()
                                     </div>
                                 </div>
@@ -190,11 +190,11 @@
                             
                             <!-- Amount (Editable) -->
                             <div style="flex:1.5; min-width:110px;">
-                                <div style="font-size:0.7rem; color:var(--erp-muted); margin-bottom:2px; font-weight:500;">Amount ₹</div>
+                                <div class="mb-1 text-xs font-medium text-muted">Amount ₹</div>
                                 <input type="number" min="0" step="0.01"
                                        aria-label="Amount" value="@newItem.TotalPrice"
                                        @onchange="@OnAmountChanged"
-                                       style="width:100%; border:1px solid var(--erp-line); border-radius:8px; outline:none; padding:0 0.5rem; font-size:0.85rem; height:36px; background:transparent; color:var(--erp-ink);" />
+                                       class="min-h-10 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary" />
                             </div>
 
                             <!-- Add Button -->

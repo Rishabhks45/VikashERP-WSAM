@@ -5,7 +5,7 @@
 .settings-nav-item { display: flex; width: 100%; min-height: 2.75rem; align-items: center; gap: .5rem; border: 1px solid transparent; border-radius: .45rem; padding: .45rem .65rem; text-align: left; color: var(--erp-muted); font-size: .83rem; font-weight: 600; line-height: 1.25; }
 .settings-nav-item:hover { background: var(--erp-canvas); color: var(--erp-ink); }
 .settings-nav-item[aria-current="true"] { background: var(--erp-canvas); color: var(--erp-ink); border-color: var(--erp-line); }
-.settings-nav-item:focus-visible, .custom-input:focus-visible, .toggle-switch input:focus-visible + .slider { outline: 2px solid var(--erp-link); outline-offset: 2px; }
+.settings-nav-item:focus-visible, .custom-input:focus-visible, .toggle-switch input:focus-visible + .slider { outline: 2px solid var(--erp-primary); outline-offset: 2px; }
 .settings-card { overflow: clip; }
 .settings-card-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .7rem 1rem; border-bottom: 1px solid var(--erp-line); background: var(--erp-canvas); }
 .settings-section { min-width: 0; margin: 0; padding: 1rem; border: 0; }
@@ -16,12 +16,12 @@
 .form-group, .branding-card { min-width: 0; display: grid; align-content: start; gap: .35rem; }
 .form-grid > .col-span-2, .branding-grid > .col-span-2 { grid-column: 1 / -1; }
 .form-group > label, .branding-card > label { color: var(--erp-ink); font-size: .82rem; font-weight: 600; }
-.custom-input { width: 100%; min-width: 0; min-height: 2.4rem; padding: .45rem .6rem; border: 1px solid var(--erp-line); border-radius: .4rem; background: var(--erp-surface); color: var(--erp-ink); font-size: .875rem; }
+.custom-input { width: 100%; min-width: 0; min-height: 2.5rem; padding: .5rem .75rem; border: 1px solid var(--erp-line); border-radius: .375rem; background: var(--erp-surface); color: var(--erp-ink); font-size: .875rem; }
 .custom-input:disabled { background: var(--erp-canvas); color: var(--erp-muted); cursor: default; }
 .custom-input::placeholder { color: var(--erp-muted); opacity: .8; }
 textarea.custom-input { resize: vertical; }
 .file-input-group { display: flex; gap: .4rem; }
-.btn-upload { display: inline-flex; min-height: 2.4rem; align-items: center; padding: 0 .65rem; border: 1px solid var(--erp-line); border-radius: .4rem; background: var(--erp-canvas); color: var(--erp-link); font-size: .8rem; font-weight: 600; cursor: pointer; }
+.btn-upload { display: inline-flex; min-height: 2.5rem; align-items: center; padding: 0 .75rem; border: 1px solid var(--erp-line); border-radius: .375rem; background: var(--erp-canvas); color: var(--erp-link); font-size: .8rem; font-weight: 600; cursor: pointer; }
 .file-input-group:focus-within .btn-upload { outline: 2px solid var(--erp-link); outline-offset: 2px; }
 fieldset:disabled .btn-upload { opacity: .55; cursor: default; }
 .toggle-row { display: flex; min-height: 3.5rem; align-items: center; justify-content: space-between; gap: 1rem; padding: .6rem 0; border-top: 1px solid var(--erp-line); cursor: pointer; }

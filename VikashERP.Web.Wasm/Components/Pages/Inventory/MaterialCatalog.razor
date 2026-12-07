@@ -11,13 +11,13 @@
 
     <div class="min-w-0 space-y-2">
         <div class="erp-table-toolbar grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center">
-            <label for="material-search" class="erp-search-field col-span-2 flex min-h-9 min-w-0 items-center gap-2 rounded-md border border-line bg-surface px-2.5 text-muted focus-within:ring-2 focus-within:ring-primary">
+            <label for="material-search" class="erp-search-field col-span-2 flex min-h-10 min-w-0 items-center gap-2 rounded-md border border-line bg-surface px-3 text-muted focus-within:outline-2 focus-within:outline-primary">
                 <AppIcon Name="search" Size="17" Class="shrink-0" />
                 <span class="sr-only">Search materials</span>
-                <input id="material-search" class="min-w-0 flex-1 bg-transparent py-2 text-sm text-ink outline-none" type="search"
+                <input id="material-search" class="min-w-0 flex-1 bg-transparent py-2 text-sm text-ink placeholder:text-muted/75 outline-none" type="search"
                        placeholder="Search name, size or HSN" @bind="_searchQuery" @bind:event="oninput" />
             </label>
-            <AppSelect id="material-category" aria-label="Category" class="min-h-9 sm:min-w-32"
+            <AppSelect id="material-category" aria-label="Category" class="sm:min-w-32"
                        @bind-Value="_selectedCategory" Options="@_categoryOptions" Disabled="@(_isLoading || _loadFailed)" />
             <button type="button" class="@OutlineButton" aria-expanded="@Aria(_filtersOpen)" aria-controls="material-filters"
                     disabled="@(_isLoading || _loadFailed)" @onclick="() => _filtersOpen = !_filtersOpen">
@@ -246,7 +246,7 @@
 </section>
 
 @code {
-    private const string OutlineButton = "inline-flex min-h-9 items-center justify-center gap-2 rounded-md border border-line bg-surface px-3 text-sm font-medium text-ink hover:bg-canvas focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60";
+    private const string OutlineButton = "inline-flex min-h-10 items-center justify-center gap-2 rounded-md border border-line bg-surface px-3 text-sm font-medium text-ink hover:bg-canvas focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60";
     private const string FilterChip = "inline-flex min-h-9 items-center gap-2 rounded-md border border-line bg-surface px-2.5 text-xs font-medium text-ink hover:bg-canvas focus-visible:ring-2 focus-visible:ring-primary";
     private const string DesktopColumns = "md:grid-cols-[minmax(0,2fr)_minmax(0,1.35fr)_minmax(0,0.8fr)_minmax(0,0.5fr)_minmax(0,0.8fr)]";
     private const string ColumnHeader = "erp-table-grid-header hidden items-center gap-3 md:grid " + DesktopColumns;

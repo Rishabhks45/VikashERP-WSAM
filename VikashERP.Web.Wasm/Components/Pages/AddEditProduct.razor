@@ -59,19 +59,19 @@
                                 selectOptions1.Add(AppSelectOption.From(cat.Id, cat.Name));
                             }
                         }
-                        <AppSelect @bind-Value="_productModel.CategoryId" aria-label="Category" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" Options="@selectOptions1" />
+                        <AppSelect @bind-Value="_productModel.CategoryId" aria-label="Category" class="w-full" Options="@selectOptions1" />
                         <ValidationMessage For="@(() => _productModel.CategoryId)" />
                     </div>
 
                     <div class="form-group">
                         <label class="form-label">Product Name</label>
-                        <InputText @bind-Value="_productModel.Name" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Product Name" placeholder="E.g. TMT Bars 550D" />
+                        <InputText @bind-Value="_productModel.Name" class="min-h-10 w-full min-w-0 rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/75 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Product Name" placeholder="E.g. TMT Bars 550D" />
                         <ValidationMessage For="@(() => _productModel.Name)" />
                     </div>
 
                     <div class="form-group">
                         <label class="form-label">HSN Code</label>
-                        <InputText @bind-Value="_productModel.HsnCode" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="HSN Code" placeholder="Optional" />
+                        <InputText @bind-Value="_productModel.HsnCode" class="min-h-10 w-full min-w-0 rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/75 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="HSN Code" placeholder="Optional" />
                     </div>
 
                     <div class="form-group">
@@ -81,7 +81,7 @@
                             selectOptions2.Add(AppSelectOption.From(VikashERP.SharedKernel.Enums.RateOn.Kg, "Kg"));
                             selectOptions2.Add(AppSelectOption.From(VikashERP.SharedKernel.Enums.RateOn.Pcs, "Pcs"));
                         }
-                        <AppSelect @bind-Value="_productModel.SellingUnit" aria-label="Selling Unit" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" Options="@selectOptions2" />
+                        <AppSelect @bind-Value="_productModel.SellingUnit" aria-label="Selling Unit" class="w-full" Options="@selectOptions2" />
                     </div>
 
                     <div class="form-group">
@@ -134,13 +134,13 @@
                             {
                                 <div class="vt-row" @key="variant">
                                     <div class="vt-cell">
-                                        <InputText @bind-Value="variant.Size" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Size" placeholder="e.g. 12mm" />
+                                        <InputText @bind-Value="variant.Size" class="min-h-10 w-full min-w-0 rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/75 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Size" placeholder="e.g. 12mm" />
                                     </div>
                                     <div class="vt-cell">
-                                        <InputText @bind-Value="variant.Thickness" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Thickness" placeholder="e.g. 2.5mm" />
+                                        <InputText @bind-Value="variant.Thickness" class="min-h-10 w-full min-w-0 rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/75 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Thickness" placeholder="e.g. 2.5mm" />
                                     </div>
                                     <div class="vt-cell">
-                                        <InputNumber @bind-Value="variant.AlertQtyPcs" class="w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Alert quantity" min="0" />
+                                        <InputNumber @bind-Value="variant.AlertQtyPcs" class="min-h-10 w-full min-w-0 rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" aria-label="Alert quantity" min="0" />
                                     </div>
                                     <div class="vt-cell text-center">
                                         <button type="button" class="inline-grid size-8 place-items-center rounded-md text-danger-text hover:bg-canvas focus-visible:outline-2 focus-visible:outline-danger" aria-label="Remove variant" @onclick="@(() => RemoveVariant(variant))"><AppIcon Name="trash" Size="16" /></button>

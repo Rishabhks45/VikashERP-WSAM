@@ -351,7 +351,7 @@
 </AppModal>
 
 @code {
-    private const string CollectionInputClass = "w-full rounded-md border border-line bg-surface px-3 py-2 text-sm tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-primary";
+    private const string CollectionInputClass = "min-h-10 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60";
     private TaskCompletionSource<bool?>? _duesDecision;
 
     private async Task<bool?> AskDuesActionAsync()
@@ -409,7 +409,7 @@
     private void LoadQueuedDraftAsync(Guid id) => NavManager.NavigateTo($"/sales/create?draftId={id}", forceLoad: true);
     private bool _isSaving = false;
     private bool _isGstApplied = false;
-    private const string InvoiceFieldClass = "w-full min-w-0 rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60";
+    private const string InvoiceFieldClass = "min-h-10 w-full min-w-0 rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/75 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60";
     private static string CustomerOptionLabel(CustomerListDto customer)
     {
         var name = $"{customer.FirstName} {customer.LastName}".Trim();

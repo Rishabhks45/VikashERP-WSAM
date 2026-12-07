@@ -2,7 +2,7 @@
 @inject IJSRuntime JavaScript
 
 <dialog @ref="_dialog" aria-label="@Label" aria-modal="true" @onkeydown="HandleKey" @onclick="Close"
-        class="fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full max-w-[27.5rem] overflow-hidden border-l border-line bg-surface p-0 text-ink shadow-xl backdrop:bg-black/50">
+        class="@($"fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full {MaxWidthClass} overflow-hidden border-l border-line bg-surface p-0 text-ink shadow-xl backdrop:bg-black/50")">
     @if (Open)
     {
         <div class="h-full overflow-y-auto overscroll-contain" @onclick:stopPropagation="true">
@@ -14,6 +14,7 @@
 @code {
     [Parameter] public bool Open { get; set; }
     [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public string MaxWidthClass { get; set; } = "max-w-[30rem]";
     [Parameter] public EventCallback OnClose { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
 

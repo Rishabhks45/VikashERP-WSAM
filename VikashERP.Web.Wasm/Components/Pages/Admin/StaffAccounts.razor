@@ -1,6 +1,5 @@
 @page "/admin/staff"
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
-@implements IAsyncDisposable
 @using System.Net.Http.Json
 @using VikashERP.Web.Wasm.Services.Interfaces
 @using VikashERP.Web.Wasm.Models
@@ -8,7 +7,6 @@
 @using VikashERP.Web.Wasm.Validation
 @inject IHttpClientFactory HttpClientFactory
 @inject INotificationService NotificationService
-@inject IJSRuntime JSRuntime
 
 <PageTitle>Staff Accounts</PageTitle>
 
@@ -84,82 +82,57 @@
     }
 </section>
 
-<!-- Slide-out Creation & Edit Drawer -->
-@if (_drawerOpen)
-{
-    <div class="email-slide-overlay @(_drawerClosing ? "fade-out" : "fade-in")" @onclick="CloseDrawer">
-        <div class="email-slide-panel @(_drawerClosing ? "slide-out-right" : "slide-in-right")" @onclick:stopPropagation="true">
-            <div class="email-slide-panel-inner">
-                <div class="et-drawer-header">
-                    <div class="et-drawer-header-main">
-                        <div class="et-drawer-header-icon">
-                            <AppIcon Name="people" Size="20" />
-                        </div>
-                        <div class="et-drawer-header-copy">
-                            <h2 class="et-drawer-header-title">@(_isNewUser ? "New Staff Account" : "Modify User Profile")</h2>
-                            <p class="et-drawer-header-sub">
-                                @(_isNewUser ? "Create a new system user with login credentials." : "Update profile information or rotate key.")
-                            </p>
-                        </div>
-                    </div>
-                    <button type="button" class="et-drawer-close" aria-label="Close panel" @onclick="CloseDrawer">
-                        <AppIcon Name="close" />
-                    </button>
-                </div>
-
-                <div class="email-slide-panel-main">
-                    <EditForm Model="@_editModel" OnValidSubmit="SaveUserAsync" Class="email-slide-panel-form" novalidate>
-                        <FluentValidationValidator />
-                        <div class="email-slide-panel-body" tabindex="-1">
-                            <div class="grid gap-3">
-                                <div class="grid gap-1">
-                                    <label for="staff-first-name" class="text-sm font-medium">First Name *</label>
-                                    <InputText id="staff-first-name" class="@StaffFieldClass" @bind-Value="_editModel.FirstName" autocomplete="given-name" />
-                                    <ValidationMessage For="@(() => _editModel.FirstName)" />
-                                </div>
-                                <div class="grid gap-1">
-                                    <label for="staff-last-name" class="text-sm font-medium">Last Name *</label>
-                                    <InputText id="staff-last-name" class="@StaffFieldClass" @bind-Value="_editModel.LastName" autocomplete="family-name" />
-                                    <ValidationMessage For="@(() => _editModel.LastName)" />
-                                </div>
-                                <div class="grid gap-1">
-                                    <label for="staff-email" class="text-sm font-medium">Email Address *</label>
-                                    <InputText id="staff-email" type="email" class="@StaffFieldClass" @bind-Value="_editModel.Email" disabled="@(!_isNewUser)" autocomplete="off" />
-                                    <ValidationMessage For="@(() => _editModel.Email)" />
-                                </div>
-                                <div class="grid gap-1">
-                                    <label for="staff-edit-role" class="text-sm font-medium">System Role *</label>
-                                    <AppSelect id="staff-edit-role" class="w-full" @bind-Value="_editModel.Role" Options="@FormRoleOptions" />
-                                    <ValidationMessage For="@(() => _editModel.Role)" />
-                                </div>
-                                <label class="inline-flex w-fit cursor-pointer items-center gap-2 text-sm font-medium">
-                                    <InputCheckbox class="peer sr-only" role="switch" @bind-Value="_editModel.IsActive" />
-                                    <span aria-hidden="true" class="relative h-5 w-9 rounded-full bg-muted after:absolute after:left-0.5 after:top-0.5 after:size-4 after:rounded-full after:bg-white after:content-[''] peer-checked:bg-primary peer-checked:after:translate-x-4 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary"></span>
-                                    Is Active Account
-                                </label>
-                                <div class="grid gap-1">
-                                    <label for="staff-password" class="text-sm font-medium">@GetPasswordFieldLabel()</label>
-                                    <InputText id="staff-password" type="password" class="@StaffFieldClass" @bind-Value="_editModel.Password"
-                                               placeholder="@GetPasswordFieldPlaceholder()" autocomplete="new-password"
-                                               aria-describedby="staff-password-help" />
-                                    <p id="staff-password-help" class="text-xs text-muted">@GetPasswordFieldHelperText()</p>
-                                    <ValidationMessage For="@(() => _editModel.Password)" />
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="email-slide-panel-footer">
-                            <div class="flex flex-wrap justify-end gap-2">
-                                <AppButton Secondary Disabled="@_saving" OnClick="CloseDrawer">Cancel</AppButton>
-                                <AppButton Type="submit" Loading="@_saving">@(_isNewUser ? "Create account" : "Update profile")</AppButton>
-                            </div>
-                        </div>
-                    </EditForm>
-                </div>
+<AppDrawer Open="@_drawerOpen" Label="@(_isNewUser ? "New Staff Account" : "Modify User Profile")" OnClose="CancelDrawer">
+    <EditForm Model="@_editModel" OnValidSubmit="SaveUserAsync" class="flex h-full min-h-0 flex-col" novalidate>
+        <FluentValidationValidator />
+        <header class="flex shrink-0 items-center justify-between gap-3 border-b border-line px-5 py-4">
+            <div>
+                <h2 class="text-lg font-bold">@(_isNewUser ? "New Staff Account" : "Modify User Profile")</h2>
+                <p class="mt-0.5 text-sm text-muted">@(_isNewUser ? "Create a new system user with login credentials." : "Update profile information or rotate key.")</p>
+            </div>
+            <AppButton Secondary aria-label="Close panel" Disabled="@_saving" OnClick="CancelDrawer"><AppIcon Name="close" /></AppButton>
+        </header>
+        <div class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto overscroll-contain p-5">
+            <div class="grid gap-1">
+                <label for="staff-first-name" class="text-sm font-medium">First Name *</label>
+                <InputText id="staff-first-name" class="@StaffFieldClass" @bind-Value="_editModel.FirstName" autocomplete="given-name" />
+                <ValidationMessage For="@(() => _editModel.FirstName)" />
+            </div>
+            <div class="grid gap-1">
+                <label for="staff-last-name" class="text-sm font-medium">Last Name *</label>
+                <InputText id="staff-last-name" class="@StaffFieldClass" @bind-Value="_editModel.LastName" autocomplete="family-name" />
+                <ValidationMessage For="@(() => _editModel.LastName)" />
+            </div>
+            <div class="grid gap-1">
+                <label for="staff-email" class="text-sm font-medium">Email Address *</label>
+                <InputText id="staff-email" type="email" class="@StaffFieldClass" @bind-Value="_editModel.Email" disabled="@(!_isNewUser)" autocomplete="off" />
+                <ValidationMessage For="@(() => _editModel.Email)" />
+            </div>
+            <div class="grid gap-1">
+                <label for="staff-edit-role" class="text-sm font-medium">System Role *</label>
+                <AppSelect id="staff-edit-role" class="w-full" @bind-Value="_editModel.Role" Options="@FormRoleOptions" />
+                <ValidationMessage For="@(() => _editModel.Role)" />
+            </div>
+            <label class="inline-flex w-fit cursor-pointer items-center gap-2 text-sm font-medium">
+                <InputCheckbox class="peer sr-only" role="switch" @bind-Value="_editModel.IsActive" />
+                <span aria-hidden="true" class="relative h-5 w-9 rounded-full bg-muted after:absolute after:left-0.5 after:top-0.5 after:size-4 after:rounded-full after:bg-white after:content-[''] peer-checked:bg-primary peer-checked:after:translate-x-4 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary"></span>
+                Is Active Account
+            </label>
+            <div class="grid gap-1">
+                <label for="staff-password" class="text-sm font-medium">@GetPasswordFieldLabel()</label>
+                <InputText id="staff-password" type="password" class="@StaffFieldClass" @bind-Value="_editModel.Password"
+                           placeholder="@GetPasswordFieldPlaceholder()" autocomplete="new-password"
+                           aria-describedby="staff-password-help" />
+                <p id="staff-password-help" class="text-xs text-muted">@GetPasswordFieldHelperText()</p>
+                <ValidationMessage For="@(() => _editModel.Password)" />
             </div>
         </div>
-    </div>
-}
+        <footer class="flex shrink-0 justify-between gap-2 border-t border-line px-5 py-3">
+            <AppButton Secondary Disabled="@_saving" OnClick="CancelDrawer">Cancel</AppButton>
+            <AppButton Type="submit" Loading="@_saving">@(_isNewUser ? "Create account" : "Update profile")</AppButton>
+        </footer>
+    </EditForm>
+</AppDrawer>
 
 <ConfirmationModal IsVisible="@_showDeleteModal"
                    Title="Terminate Account"
@@ -178,8 +151,6 @@
     private bool _saving = false;
 
     private bool _drawerOpen = false;
-    private bool _drawerClosing = false;
-    private bool _bodyScrollLocked = false;
     private bool _isNewUser = true;
     private UserFormModel _editModel = new();
     private Guid _editingUserId;
@@ -188,7 +159,7 @@
     private bool _deletingProcess = false;
     private UserAccountDto? _userToDelete = null;
 
-    private const string StaffFieldClass = "min-h-9 w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60";
+    private const string StaffFieldClass = "min-h-10 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/75 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60";
     private const string StaffActionClass = "block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-canvas focus-visible:outline-2 focus-visible:outline-primary";
     private static readonly string[] Roles = ["Super Admin", "Back Office User", "Manager", "Employee"];
     private static readonly AppSelectOption[] FormRoleOptions = Roles.Select(role => AppSelectOption.From(role, role)).ToArray();
@@ -332,17 +303,12 @@
         _drawerOpen = true;
     }
 
-    private async Task CloseDrawer()
+    private Task CancelDrawer()
     {
-        if (_drawerClosing)
-            return;
-
-        _drawerClosing = true;
-        StateHasChanged();
-        await Task.Delay(300);
+        if (_saving) return Task.CompletedTask;
         _drawerOpen = false;
-        _drawerClosing = false;
         _editModel = new UserFormModel();
+        return Task.CompletedTask;
     }
 
     private async Task SaveUserAsync()
@@ -482,28 +448,4 @@
         _isNewUser && IsCustomerRoleSelected
             ? "A temporary password will be generated and emailed to the customer."
             : null;
-
-
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        var shouldLock = _drawerOpen && !_drawerClosing;
-        if (shouldLock == _bodyScrollLocked)
-            return;
-
-        _bodyScrollLocked = shouldLock;
-        await JSRuntime.InvokeVoidAsync("eval", shouldLock
-            ? "document.documentElement.classList.add('email-panel-open');document.body.classList.add('email-panel-open')"
-            : "document.documentElement.classList.remove('email-panel-open');document.body.classList.remove('email-panel-open')");
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        if (!_bodyScrollLocked)
-            return;
-
-        await JSRuntime.InvokeVoidAsync("eval", "document.documentElement.classList.remove('email-panel-open');document.body.classList.remove('email-panel-open')");
-    }
-
-
 }

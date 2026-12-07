@@ -137,7 +137,7 @@
     [Parameter] public IReadOnlyList<int> PageSizeOptions { get; set; } = DefaultPageSizeOptions;
 
     private static readonly int[] DefaultPageSizeOptions = [10, 25, 50];
-    private const string Field = "rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary";
+    private const string Field = "min-h-10 rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/75 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60";
     private string _query = "";
     private int _filterColumn = -1;
     private readonly List<(int Column, bool Descending)> _sort = [];
