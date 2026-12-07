@@ -6,8 +6,6 @@
 
 <PageTitle>Material Categories</PageTitle>
 
-@{ var visibleCategories = VisibleCategories; }
-
 <section class="space-y-4" inert="@DialogOpen">
     <PageHeader Title="Product Categories" Section="Master Data" Description="Manage how products are grouped across the catalog.">
         <Actions>
@@ -45,96 +43,25 @@
         </div>
     }
 
-    <section aria-labelledby="category-list-title" class="@PanelClass">
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-3 sm:px-4">
-            <div>
-                <h2 class="text-sm font-semibold text-ink" id="category-list-title">Category list</h2>
-                @if (_loading)
-                {
-                    <AppSkeleton Class="mt-1 h-4 w-20" />
-                }
-                else if (!_loadFailed)
-                {
-                    <p class="mt-1 text-xs tabular-nums text-muted" role="status">@visibleCategories.Count of @_categories.Count</p>
-                }
-            </div>
-            <div class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-                <label for="category-search" class="sr-only">Search categories</label>
-                <input id="category-search" type="search" class="@InputClass" placeholder="Search categories…" @bind="_search" @bind:event="oninput" />
-                @if (!string.IsNullOrEmpty(_search))
-                {
-                    <button type="button" class="@SecondaryButton" @onclick="() => _search = string.Empty">Clear</button>
-                }
-            </div>
+    @if (_loadFailed)
+    {
+        <div role="alert" class="@("space-y-3 p-5 text-sm text-ink " + PanelClass)">
+            <p>Categories could not be loaded. Try again.</p>
+            <AppButton Secondary OnClick="LoadCategoriesAsync">Retry</AppButton>
         </div>
-
-        @if (_loadFailed)
-        {
-            <div role="alert" class="space-y-3 p-5 text-sm text-ink">
-                <p>Categories could not be loaded. Try again.</p>
-                <button type="button" class="@SecondaryButton" @onclick="LoadCategoriesAsync">Retry</button>
-            </div>
-        }
-        else
-        {
-            <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Category list table">
-                <table class="erp-table w-full min-w-[35rem] border-collapse text-sm" aria-busy="@_loading.ToString().ToLowerInvariant()">
-                    <thead class="bg-canvas text-left text-muted">
-                        <tr>
-                            <th scope="col" class="@HeaderCell" aria-sort="@SortAria("name")"><button type="button" class="@SortButton" @onclick="@(() => Sort("name"))">Category @SortIndicator("name")</button></th>
-                            <th scope="col" class="px-3 py-2.5 text-right font-semibold sm:px-4" aria-sort="@SortAria("products")"><button type="button" class="@SortButton" @onclick="@(() => Sort("products"))">Products @SortIndicator("products")</button></th>
-                            <th scope="col" class="@HeaderCell">Status</th>
-                            <th scope="col" class="@HeaderCell" aria-sort="@SortAria("created")"><button type="button" class="@SortButton" @onclick="@(() => Sort("created"))">Created @SortIndicator("created")</button></th>
-                            <th scope="col" class="px-3 py-2.5 text-right font-semibold sm:px-4">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-line dark:divide-slate-700">
-                        @if (_loading)
-                        {
-                            @for (var row = 0; row < 5; row++)
-                            {
-                                <tr aria-hidden="true">
-                                    <td class="px-3 py-2 sm:px-4"><AppSkeleton Class="h-4 w-24" /></td>
-                                    <td class="px-3 py-2 sm:px-4"><AppSkeleton Class="ml-auto h-4 w-8" /></td>
-                                    <td class="px-3 py-2 sm:px-4"><AppSkeleton Class="h-5 w-14 rounded-full" /></td>
-                                    <td class="px-3 py-2 sm:px-4"><AppSkeleton Class="h-4 w-20" /></td>
-                                    <td class="px-3 py-2 sm:px-4"><AppSkeleton Class="ml-auto h-7 w-16" /></td>
-                                </tr>
-                            }
-                        }
-                        else if (visibleCategories.Count == 0)
-                        {
-                            <tr><td colspan="5" class="px-4 py-8 text-center text-muted">
-                                @(string.IsNullOrWhiteSpace(_search) ?"No categories to display." :"No categories match your search.")
-                                @if (string.IsNullOrWhiteSpace(_search))
-                                {
-                                    <button type="button" class="@SecondaryButton" @onclick="LoadCategoriesAsync">Refresh</button>
-                                }
-                            </td></tr>
-                        }
-                        else
-                        {
-                            @foreach (var category in visibleCategories)
-                            {
-                                <tr @key="category.Id" class="text-ink hover:bg-canvas  /60">
-                                    <th scope="row" class="px-3 py-2 text-left font-medium sm:px-4">@category.Name</th>
-                                    <td class="px-3 py-2 text-right tabular-nums sm:px-4">@category.TotalProducts</td>
-                                    <td class="px-3 py-2 sm:px-4">
-                                        <span class="inline-flex rounded-full px-2 py-1 text-xs font-medium @(category.IsActive ? ActiveBadge : InactiveBadge)">@(category.IsActive ?"Active" :"Inactive")</span>
-                                    </td>
-                                    <td class="whitespace-nowrap px-3 py-2 tabular-nums sm:px-4">@category.CreatedAt.ToKolkataTime().ToString("MMM dd, yyyy")</td>
-                                    <td class="whitespace-nowrap px-3 py-2 text-right sm:px-4">
-                                        <button type="button" @onclick="() => OpenEditPopup(category)" class="@SecondaryButton" aria-label="@($"Edit {category.Name}")">Edit</button>
-                                        <button type="button" @onclick="() => OpenDeletePopup(category)" class="@DeleteTextButton" aria-label="@($"Delete {category.Name}")">Delete</button>
-                                    </td>
-                                </tr>
-                            }
-                        }
-                    </tbody>
-                </table>
-            </div>
-        }
-    </section>
+    }
+    else
+    {
+        <AppTable TItem="CategoryListDto" Label="Category list" Items="@_categories" Columns="@CategoryColumns"
+                  Loading="@_loading" OnRefresh="LoadCategoriesAsync"
+                  SearchLabel="Search categories" SearchPlaceholder="Search categories…"
+                  EmptyMessage="No categories to display." NoResultsMessage="No categories match your search.">
+            <Actions Context="category">
+                <AppButton Secondary OnClick="() => OpenEditPopup(category)" aria-label="@($"Edit {category.Name}")">Edit</AppButton>
+                <AppButton Secondary class="text-danger-text" OnClick="() => OpenDeletePopup(category)" aria-label="@($"Delete {category.Name}")">Delete</AppButton>
+            </Actions>
+        </AppTable>
+    }
 </section>
 
 @if (DialogOpen)
@@ -190,21 +117,24 @@
     private const string PanelClass ="rounded-lg border border-line bg-surface";
     private const string PrimaryButton ="inline-flex min-h-10 items-center justify-center gap-2 rounded-md bg-primary px-3 text-sm font-semibold text-white hover:bg-primary-hover focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:opacity-50 aria-disabled:opacity-50";
     private const string SecondaryButton ="inline-flex min-h-10 items-center rounded-md border border-transparent px-2.5 text-sm font-medium text-link hover:bg-canvas focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50";
-    private const string DeleteTextButton ="inline-flex min-h-10 items-center rounded-md px-2.5 text-sm font-medium text-red-700 hover:bg-red-50 focus-visible:ring-2 focus-visible:ring-red-600 dark:text-red-300 dark:hover:bg-red-950";
     private const string DangerButton ="inline-flex min-h-10 items-center rounded-md bg-red-700 px-3 text-sm font-semibold text-white hover:bg-red-800 focus-visible:ring-2 focus-visible:ring-red-700 focus-visible:ring-offset-2 disabled:opacity-50 aria-disabled:opacity-50";
     private const string InputClass ="min-h-10 rounded-md border border-line bg-surface px-3 text-sm text-ink focus-visible:ring-2 focus-visible:ring-primary";
-    private const string HeaderCell ="px-3 py-2.5 font-semibold sm:px-4";
-    private const string SortButton ="rounded px-1 py-1 text-inherit hover:underline focus-visible:ring-2 focus-visible:ring-primary";
-    private const string ActiveBadge ="bg-emerald-100 text-emerald-900 dark:bg-emerald-900 dark:text-emerald-100";
-    private const string InactiveBadge ="bg-canvas text-ink";
+    private const string ActiveBadge ="inline-flex rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-900 dark:bg-emerald-900 dark:text-emerald-100";
+    private const string InactiveBadge ="inline-flex rounded-full bg-canvas px-2 py-0.5 text-xs font-medium text-ink";
     private const string ErrorBox ="flex flex-wrap items-center justify-between gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-100";
     private const string SuccessBox ="flex flex-wrap items-center justify-between gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100";
     private const string DialogActions ="flex flex-wrap justify-end gap-2 border-t border-line px-4 py-3";
 
+    private static readonly AppTableColumn<CategoryListDto>[] CategoryColumns =
+    [
+        new("Category", c => c.Name, c => c.Name, ValueClass: _ => "font-medium"),
+        new("Products", c => c.TotalProducts.ToString(), c => c.TotalProducts, RightAligned: true),
+        new("Status", c => c.IsActive ? "Active" : "Inactive", c => c.IsActive,
+            ValueClass: c => c.IsActive ? ActiveBadge : InactiveBadge),
+        new("Created", c => c.CreatedAt.ToKolkataTime().ToString("MMM dd, yyyy"), c => c.CreatedAt)
+    ];
+
     private List<CategoryListDto> _categories = [];
-    private string _search = string.Empty;
-    private string? _sortBy;
-    private bool _sortDescending;
     private bool _loading = true;
     private bool _loadFailed;
     private bool _showEditor;
@@ -225,28 +155,6 @@
         [("Total categories", _categories.Count),
          ("Active categories", _categories.Count(category => category.IsActive)),
          ("Mapped products", _categories.Sum(category => category.TotalProducts))];
-
-    private IReadOnlyList<CategoryListDto> VisibleCategories
-    {
-        get
-        {
-            IEnumerable<CategoryListDto> rows = _categories;
-            if (!string.IsNullOrWhiteSpace(_search))
-                rows = rows.Where(category => category.Name.Contains(_search, StringComparison.OrdinalIgnoreCase));
-
-            rows = (_sortBy, _sortDescending) switch
-            {
-                ("name", false) => rows.OrderBy(category => category.Name, StringComparer.OrdinalIgnoreCase),
-                ("name", true) => rows.OrderByDescending(category => category.Name, StringComparer.OrdinalIgnoreCase),
-                ("products", false) => rows.OrderBy(category => category.TotalProducts),
-                ("products", true) => rows.OrderByDescending(category => category.TotalProducts),
-                ("created", false) => rows.OrderBy(category => category.CreatedAt),
-                ("created", true) => rows.OrderByDescending(category => category.CreatedAt),
-                _ => rows
-            };
-            return rows.ToArray();
-        }
-    }
 
     protected override Task OnInitializedAsync() => LoadCategoriesAsync();
 
@@ -272,22 +180,6 @@
         catch (Exception) { _loadFailed = true; }
         finally { _loading = false; }
     }
-
-    private void Sort(string key)
-    {
-        if (_sortBy == key && _sortDescending)
-        {
-            _sortBy = null;
-            _sortDescending = false;
-            return;
-        }
-        _sortDescending = _sortBy == key;
-        _sortBy = key;
-    }
-
-    private string? SortAria(string key) => _sortBy != key ? null : _sortDescending ?"descending" :"ascending";
-
-    private string SortIndicator(string key) => _sortBy != key ? string.Empty : _sortDescending ?"↓" :"↑";
 
     private void OpenAddPopup()
     {

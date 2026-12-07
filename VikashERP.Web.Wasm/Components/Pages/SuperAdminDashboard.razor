@@ -129,23 +129,23 @@
                     <AppButton Disabled="true" Secondary="true"><AppIcon Name="arrow-right" Size="16" />View all</AppButton>
                 </div>
 
-                <div class="overflow-x-auto" role="region" aria-label="Recent invoices" tabindex="0"><table class="erp-table w-full min-w-[30rem] text-left text-sm">
+                <div class="erp-table-frame overflow-x-auto" role="region" aria-label="Recent invoices" tabindex="0"><table class="erp-table w-full min-w-[30rem] text-left text-sm tabular-nums">
                     <thead class="bg-canvas text-muted"><tr>
-                        <th class="px-3 py-2 font-semibold" scope="col">Invoice</th>
-                        <th class="px-3 py-2 font-semibold" scope="col">Customer</th>
-                        <th class="px-3 py-2 font-semibold" scope="col">Amount</th>
-                        <th class="px-3 py-2 font-semibold" scope="col">Status</th>
+                        <th class="px-4 py-3 font-semibold" scope="col">Invoice</th>
+                        <th class="px-4 py-3 font-semibold" scope="col">Customer</th>
+                        <th class="px-4 py-3 font-semibold" scope="col">Amount</th>
+                        <th class="px-4 py-3 font-semibold" scope="col">Status</th>
                     </tr></thead>
                     <tbody class="divide-y divide-line">
                         @foreach (var invoice in Invoices)
                         {
                             <tr class="hover:bg-canvas">
-                        <td class="px-3 py-2">@invoice.Number</td>
-                        <td class="px-3 py-2">@invoice.Customer</td>
-                        <td class="px-3 py-2">
+                        <td class="px-4 py-2 font-medium">@invoice.Number</td>
+                        <td class="px-4 py-2">@invoice.Customer</td>
+                        <td class="px-4 py-2">
                             <p class="invoice-amount text-sm">@invoice.Amount</p>
                         </td>
-                        <td class="px-3 py-2">
+                        <td class="px-4 py-2">
                             <span class="@($"inline-flex w-fit items-center rounded-full border border-line px-2 py-0.5 text-xs font-semibold {invoice.StatusClass}")">@invoice.Status</span>
                         </td>
                     </tr>

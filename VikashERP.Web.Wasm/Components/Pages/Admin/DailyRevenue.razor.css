@@ -278,12 +278,11 @@
 
 /* ═════════════════════════════════════ PANELS ═══ */
 .drv3-panel {
-    background: var(--drv3-surface);
-    border: 1px solid var(--drv3-border);
-    border-radius: 8px;
+    background: var(--erp-surface);
+    border: 1px solid var(--erp-line);
+    border-radius: 0.5rem;
     overflow: hidden;
     margin-bottom: 12px;
-    box-shadow: var(--drv3-surface-shadow);
 }
 
 .drv3-panel-header {
@@ -368,7 +367,7 @@
     background-color: var(--drv3-totals-bg) !important;
     border-top: 1px solid var(--drv3-border) !important;
     border-bottom: none !important;
-    font-family: 'Consolas', 'Roboto Mono', monospace;
+    font-variant-numeric: tabular-nums;
 }
 
 .drv3-ledger-table .drv3-grand-total-label {
@@ -439,7 +438,7 @@
 .drv3-th-bank { color: var(--drv3-bank) !important; }
 .drv3-th-due  { color: var(--drv3-due) !important; }
 
-.drv3-mono { font-family: 'Consolas', 'Roboto Mono', monospace; font-weight: 600; font-variant-numeric: tabular-nums; }
+.drv3-mono { font-weight: 600; font-variant-numeric: tabular-nums; }
 .drv3-total-bill { color: var(--drv3-total-bill); }
 .drv3-cash { color: var(--drv3-cash); }
 .drv3-bank { color: var(--drv3-bank); }

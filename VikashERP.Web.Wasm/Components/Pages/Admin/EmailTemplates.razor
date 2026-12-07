@@ -62,144 +62,40 @@
         </div>
     }
 
-    <div class="et-panel">
-        @if (_loadError is not null)
-        {
-            <p role="alert" class="et-alert rounded-md border border-rose-500 p-3">@_loadError</p>
-        }
-        else if (_loading)
-        {
-            <AppTableSkeleton Inset Label="Loading email templates" Columns="6" FilterControls="2" />
-        }
-        else
-        {
-            <div class="et-toolbar">
-                <div class="et-toolbar-search erp-search-field">
-                    <AppIcon Name="search" Class="et-toolbar-search-icon" />
-                    <input type="text"
-                           class="et-toolbar-search-input"
-                           placeholder="Search by name, subject, or key..."
-                           @bind="_searchString"
-                           @bind:event="oninput" />
+    @if (_loadError is not null)
+    {
+        <div class="rounded-lg border border-line bg-surface p-4" role="alert">
+            <p class="mb-2 text-sm text-danger-text">@_loadError</p>
+            <AppButton Secondary OnClick="LoadTemplatesAsync">Retry</AppButton>
+        </div>
+    }
+    else if (_loading)
+    {
+        <AppTableSkeleton Label="Loading email templates" Columns="6" FilterControls="3" />
+    }
+    else
+    {
+        <AppTable TItem="EmailTemplateListItem" Label="Email templates" Items="@FilteredTemplates.ToArray()" Columns="@TemplateColumns"
+                  OnRefresh="LoadTemplatesAsync" ResetPageKey="@_filterTemplateKey"
+                  SearchPlaceholder="Search by name, subject, or key..."
+                  EmptyMessage="@(string.IsNullOrWhiteSpace(_filterTemplateKey) ? "No templates found. Click Add Template to create one." : "No templates match this filter.")"
+                  NoResultsMessage="No templates match this filter.">
+            <Filters>
+                <div class="grid gap-1 text-sm font-medium">
+                    <label for="email-filter">Template key</label>
+                    <AppSelect TValue="string" id="email-filter" @bind-Value="_filterTemplateKey" Options="@FilterOptions" />
                 </div>
-
-                <div class="grid gap-1 text-sm"><label for="email-filter">Template key</label><AppSelect TValue="string" id="email-filter" @bind-Value="_filterTemplateKey" Options="@FilterOptions" /></div>
-
-                <div class="et-toolbar-meta">
-                    <span class="et-result-count">@FilteredTemplateCount shown</span>
-                </div>
-            </div>
-
-            <div class="et-table-wrap">
-                <div class="overflow-x-auto"><table class="erp-table et-table w-full min-w-[43rem]">
-                    <thead><tr>
-                        <th scope="col" class="et-th">Template</th>
-                        <th scope="col" class="et-th"><button type="button" class="text-inherit hover:underline" @onclick="() => SortEmailTemplates(0)">Subject @TemplateSortMark(0)</button></th>
-                        <th scope="col" class="et-th et-th-center"><button type="button" class="text-inherit hover:underline" @onclick="() => SortEmailTemplates(1)">Channel @TemplateSortMark(1)</button></th>
-                        <th scope="col" class="et-th et-th-center"><button type="button" class="text-inherit hover:underline" @onclick="() => SortEmailTemplates(2)">Status @TemplateSortMark(2)</button></th>
-                        <th scope="col" class="et-th"><button type="button" class="text-inherit hover:underline" @onclick="() => SortEmailTemplates(3)">Last updated @TemplateSortMark(3)</button></th>
-                        <th scope="col" class="et-th et-th-actions">Actions</th>
-                    </tr></thead><tbody>
-
-                    @foreach (var context in SortedTemplates)
-                    {
-                        <tr>
-                        <td class="et-td-template">
-                            <div class="et-template-cell">
-                                <div class="et-template-icon @GetTemplateIconClass(context.TemplateKey)">
-                                    <AppIcon Name="@GetTemplateIcon(context.TemplateKey)" />
-                                </div>
-                                <div class="et-template-copy">
-                                    <div class="et-template-name">@GetKeyDisplayName(context.TemplateKey)</div>
-                                    <div class="et-template-key">@context.TemplateKey</div>
-                                </div>
-                            </div>
-                        </td>
-                        <td class="et-td-subject">
-                            <span class="et-subject-text" title="@context.Subject">@context.Subject</span>
-                        </td>
-                        <td class="et-td-center">
-                            <span class="et-channel-badge @GetChannelBadgeClass(context.NotificationType)">
-                                <AppIcon Name="@GetChannelIcon(context.NotificationType)" Class="et-channel-badge-icon" />
-                                @GetChannelText(context.NotificationType)
-                            </span>
-                        </td>
-                        <td class="et-td-center">
-                            <span class="et-status @((context.IsActive ? "et-status-active" : "et-status-inactive"))">
-                                <span class="et-status-dot"></span>
-                                @(context.IsActive ? "Active" : "Inactive")
-                            </span>
-                        </td>
-                        <td class="et-td-updated">
-                            @if (context.UpdatedAt is { } updatedAt)
-                            {
-                                var localUpdatedAt = updatedAt.ToKolkataTime();
-                                <span class="et-updated-date">@localUpdatedAt.ToString("dd MMM yyyy")</span>
-                                <span class="et-updated-time">@localUpdatedAt.ToString("HH:mm")</span>
-                            }
-                            else
-                            {
-                                <span class="et-updated-date">Not updated</span>
-                            }
-                        </td>
-                        <td class="et-td-actions">
-                            <div class="et-action-group">
-
-                                    <button type="button"
-                                            class="et-action-btn et-action-preview"
-                                            disabled="@(_previewLoading || _saving || _deleting)"
-                                            @onclick="@(() => PreviewTemplateFromListAsync(context))">
-                                        <AppIcon Name="search" />
-                                    </button>
-
-
-                                    <button type="button"
-                                            class="et-action-btn et-action-edit"
-                                            disabled="@(_saving || _deleting)"
-                                            @onclick="@(() => EditTemplateAsync(context))">
-                                        <AppIcon Name="edit" />
-                                    </button>
-
-
-                                    <button type="button"
-                                            class="et-action-btn et-action-delete"
-                                            disabled="@(_saving || _deleting)"
-                                            @onclick="@(() => DeleteTemplateAsync(context))">
-                                        <AppIcon Name="trash" />
-                                    </button>
-
-                            </div>
-                        </td>
-                    </tr>
-                    }
-
-                    @if (FilteredTemplateCount == 0)
-                    {
-                        <tr><td colspan="6">
-                        <div class="et-empty">
-                            <div class="et-empty-icon">
-                                <AppIcon Name="mail" />
-                            </div>
-                            <p class="et-empty-title">No templates found</p>
-                            <p class="et-empty-text">
-                                @(string.IsNullOrWhiteSpace(_searchString) && string.IsNullOrWhiteSpace(_filterTemplateKey)
-                                    ? "Get started by adding your first notification template."
-                                    : "Try adjusting your search or filter.")
-                            </p>
-                            @if (string.IsNullOrWhiteSpace(_searchString) && string.IsNullOrWhiteSpace(_filterTemplateKey))
-                            {
-                                <AppButton OnClick="ShowCreatePanel" class="et-empty-btn">
-                                    Add Template
-                                </AppButton>
-                            }
-                        </div>
-                    </td></tr>
-                    }
-                    </tbody>
-                </table></div>
-            </div>
-        }
-    </div>
+            </Filters>
+            <Actions Context="template">
+                <AppButton Secondary aria-label="Preview template" disabled="@(_previewLoading || _saving || _deleting)"
+                           OnClick="() => PreviewTemplateFromListAsync(template)"><AppIcon Name="search" /></AppButton>
+                <AppButton Secondary aria-label="Edit template" disabled="@(_saving || _deleting)"
+                           OnClick="() => EditTemplateAsync(template)"><AppIcon Name="edit" /></AppButton>
+                <AppButton Secondary aria-label="Delete template" disabled="@(_saving || _deleting)"
+                           OnClick="() => DeleteTemplateAsync(template)"><AppIcon Name="trash" /></AppButton>
+            </Actions>
+        </AppTable>
+    }
 </div>
 
 @if (_panelVisible)
@@ -375,34 +271,53 @@
     private AppSelectOption[] CreateOptions =>
         [AppSelectOption.From("", "Select template key"), .. AvailableTemplateTypesForCreate.Select(x => AppSelectOption.From(x, x.ToDisplayName()))];
 
-    private int _templateSort = -1;
-    private bool _descending;
-    private void SortEmailTemplates(int column)
-    {
-        _descending = _templateSort == column && !_descending;
-        _templateSort = column;
-    }
-    private string TemplateSortMark(int column) => _templateSort == column ? (_descending ? "\u2193" : "\u2191") : "";
-    private IEnumerable<EmailTemplateListItem> SortedTemplates
-    {
-        get
-        {
-            Func<EmailTemplateListItem, IComparable?>? key = _templateSort switch
-            {
-                0 => x => x.Subject,
-                1 => x => x.NotificationType,
-                2 => x => x.IsActive,
-                3 => x => x.UpdatedAt,
-                _ => null
-            };
-            return key is null ? FilteredTemplates : _descending ? FilteredTemplates.OrderByDescending(key) : FilteredTemplates.OrderBy(key);
-        }
-    }
+    private static readonly AppTableColumn<EmailTemplateListItem>[] TemplateColumns =
+    [
+        new("Template", t => $"{GetKeyDisplayName(t.TemplateKey)} {t.TemplateKey} {t.DisplayName} {t.Description}",
+            t => GetKeyDisplayName(t.TemplateKey), CellTemplate: TemplateCell),
+        new("Subject", t => t.Subject, t => t.Subject, CellTemplate: SubjectCell),
+        new("Channel", t => GetChannelText(t.NotificationType), t => t.NotificationType, CellTemplate: ChannelCell),
+        new("Status", t => t.IsActive ? "Active" : "Inactive", t => t.IsActive, CellTemplate: StatusCell),
+        new("Last updated", t => t.UpdatedAt?.ToKolkataTime().ToString("dd MMM yyyy HH:mm") ?? "Not updated", t => t.UpdatedAt, CellTemplate: UpdatedCell)
+    ];
 
+    private static RenderFragment<EmailTemplateListItem> TemplateCell => item => @<div class="et-template-cell">
+        <div class="et-template-icon @GetTemplateIconClass(item.TemplateKey)">
+            <AppIcon Name="@GetTemplateIcon(item.TemplateKey)" />
+        </div>
+        <div class="et-template-copy">
+            <div class="et-template-name">@GetKeyDisplayName(item.TemplateKey)</div>
+            <div class="et-template-key">@item.TemplateKey</div>
+        </div>
+    </div>;
+
+    private static RenderFragment<EmailTemplateListItem> SubjectCell => item => @<span class="et-subject-text" title="@item.Subject">@item.Subject</span>;
+
+    private static RenderFragment<EmailTemplateListItem> ChannelCell => item => @<span class="et-channel-badge @GetChannelBadgeClass(item.NotificationType)">
+        <AppIcon Name="@GetChannelIcon(item.NotificationType)" Class="et-channel-badge-icon" />
+        @GetChannelText(item.NotificationType)
+    </span>;
+
+    private static RenderFragment<EmailTemplateListItem> StatusCell => item => @<span class="et-status @(item.IsActive ? "et-status-active" : "et-status-inactive")">
+        <span class="et-status-dot"></span>
+        @(item.IsActive ? "Active" : "Inactive")
+    </span>;
+
+    private static RenderFragment<EmailTemplateListItem> UpdatedCell => item => @<text>
+        @if (item.UpdatedAt is { } updatedAt)
+        {
+            var localUpdatedAt = updatedAt.ToKolkataTime();
+            <span class="et-updated-date">@localUpdatedAt.ToString("dd MMM yyyy")</span>
+            <span class="et-updated-time">@localUpdatedAt.ToString("HH:mm")</span>
+        }
+        else
+        {
+            <span class="et-updated-date">Not updated</span>
+        }
+    </text>;
 
     private readonly List<EmailTemplateListItem> _templates = [];
     private UpsertEmailTemplateFormModel _upsertModel = new();
-    private string _searchString = string.Empty;
     private string? _filterTemplateKey;
     private string _previewHtml = "<p style='padding:16px;font-family:sans-serif;color:#64748b;'>Preview will appear here.</p>";
     private bool _loading = true;
@@ -448,28 +363,10 @@
 
     private int ActiveTemplateCount => _templates.Count(t => t.IsActive);
 
-    private int FilteredTemplateCount => FilteredTemplates.Count();
-
-    private IEnumerable<EmailTemplateListItem> FilteredTemplates
-    {
-        get
-        {
-            IEnumerable<EmailTemplateListItem> query = _templates;
-
-            if (!string.IsNullOrWhiteSpace(_filterTemplateKey))
-                query = query.Where(t => t.TemplateKey.Equals(_filterTemplateKey, StringComparison.OrdinalIgnoreCase));
-
-            if (string.IsNullOrWhiteSpace(_searchString))
-                return query;
-
-            return query.Where(t =>
-                t.DisplayName.Contains(_searchString, StringComparison.OrdinalIgnoreCase) ||
-                t.Subject.Contains(_searchString, StringComparison.OrdinalIgnoreCase) ||
-                t.TemplateKey.Contains(_searchString, StringComparison.OrdinalIgnoreCase) ||
-                GetKeyDisplayName(t.TemplateKey).Contains(_searchString, StringComparison.OrdinalIgnoreCase) ||
-                t.Description.Contains(_searchString, StringComparison.OrdinalIgnoreCase));
-        }
-    }
+    private IEnumerable<EmailTemplateListItem> FilteredTemplates =>
+        string.IsNullOrWhiteSpace(_filterTemplateKey)
+            ? _templates
+            : _templates.Where(t => t.TemplateKey.Equals(_filterTemplateKey, StringComparison.OrdinalIgnoreCase));
 
     private int SmsTemplateCount => _templates.Count(t => t.NotificationType == NotificationType.Sms);
 

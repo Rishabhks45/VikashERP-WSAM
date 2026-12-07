@@ -55,30 +55,30 @@ else
                 <dt class="mt-2 border-t border-line pt-2 font-semibold">Net Amount</dt><dd class="mt-2 border-t border-line pt-2 font-semibold">₹@purchaseDto.NetAmount.ToString("N2")</dd>
             </dl>
         </section>
-        <section aria-label="Purchased Items" class="min-w-0 rounded-lg border border-line bg-surface text-ink lg:col-span-2">
+        <section aria-label="Purchased Items" class="erp-table-frame text-ink lg:col-span-2">
             <h2 class="border-b border-line px-4 py-3 font-semibold">Purchased Items</h2>
             <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Purchased items table">
                 <table class="erp-table w-full min-w-[36rem] text-left text-sm tabular-nums">
                     <thead class="bg-canvas text-muted">
                         <tr>
-                            <th scope="col" class="px-4 py-3">Product Variant</th>
-                            <th scope="col" class="px-4 py-3 text-right">Qty (Pcs)</th>
-                            <th scope="col" class="px-4 py-3 text-right">Weight (Kg)</th>
-                            <th scope="col" class="px-4 py-3 text-right">Rate</th>
-                            <th scope="col" class="px-4 py-3 text-right">Total Amount</th>
+                            <th scope="col" class="px-4 py-3 font-semibold">Product Variant</th>
+                            <th scope="col" class="px-4 py-3 text-right font-semibold">Qty (Pcs)</th>
+                            <th scope="col" class="px-4 py-3 text-right font-semibold">Weight (Kg)</th>
+                            <th scope="col" class="px-4 py-3 text-right font-semibold">Rate</th>
+                            <th scope="col" class="px-4 py-3 text-right font-semibold">Total Amount</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-line">
                         @foreach (var item in purchaseDto.Items)
                         {
                             <tr class="hover:bg-canvas">
-                                <th scope="row" class="px-4 py-3 text-left font-medium">
+                                <th scope="row" class="px-4 py-2 text-left font-medium">
                                     @item.ProductName <span class="block text-xs font-normal text-muted">@item.VariantSize</span>
                                 </th>
-                                <td class="px-4 py-3 text-right">@(item.RateOn == RateOn.Pcs ? item.QuantityPcs.ToString() : "-")</td>
-                                <td class="px-4 py-3 text-right">@(item.RateOn == RateOn.Kg ? item.WeightKg.ToString() : "-")</td>
-                                <td class="px-4 py-3 text-right">₹@item.Rate.ToString("N2") / @item.RateOn</td>
-                                <td class="px-4 py-3 text-right font-medium">₹@item.TotalPrice.ToString("N2")</td>
+                                <td class="px-4 py-2 text-right">@(item.RateOn == RateOn.Pcs ? item.QuantityPcs.ToString() : "-")</td>
+                                <td class="px-4 py-2 text-right">@(item.RateOn == RateOn.Kg ? item.WeightKg.ToString() : "-")</td>
+                                <td class="px-4 py-2 text-right">₹@item.Rate.ToString("N2") / @item.RateOn</td>
+                                <td class="px-4 py-2 text-right font-medium">₹@item.TotalPrice.ToString("N2")</td>
                             </tr>
                         }
                     </tbody>

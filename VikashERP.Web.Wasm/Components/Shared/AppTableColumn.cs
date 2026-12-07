@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Components;
+
 namespace VikashERP.Web.Wasm.Components.Shared;
 
 public sealed record AppTableColumn<T>(
@@ -5,4 +7,5 @@ public sealed record AppTableColumn<T>(
     Func<T, string> Display,
     Func<T, IComparable?> SortValue,
     bool RightAligned = false,
-    Func<T, string>? ValueClass = null);
+    Func<T, string>? ValueClass = null,
+    RenderFragment<T>? CellTemplate = null);

@@ -24,7 +24,7 @@
     @if (_loading)
     {
         <AppSummarySkeleton GridClass="grid-cols-2 gap-2 sm:grid-cols-4" />
-        <AppTableSkeleton Label="Loading staff directory" Columns="6" Rows="4" FilterControls="3" />
+        <AppTableSkeleton Label="Loading staff directory" Columns="5" Rows="4" FilterControls="4" />
     }
     else if (_loadError is not null)
     {
@@ -35,12 +35,6 @@
     }
     else
     {
-        var filtered = FilteredStaff.ToArray();
-        var pageCount = Math.Max(1, (filtered.Length + PageSize - 1) / PageSize);
-        var currentPage = Math.Min(_staffPage, pageCount - 1);
-        var first = currentPage * PageSize;
-        var rows = filtered.Skip(first).Take(PageSize);
-
         <dl class="grid grid-cols-2 overflow-hidden rounded-lg border border-line bg-surface sm:grid-cols-4">
             @foreach (var stat in StaffStats)
             {
@@ -51,109 +45,42 @@
             }
         </dl>
 
-        <section class="min-w-0 rounded-lg border border-line bg-surface" aria-label="Staff directory">
-            <div class="grid gap-2 border-b border-line p-2.5 sm:flex sm:flex-wrap sm:items-center">
-                <label class="erp-search-field flex min-h-9 min-w-0 items-center gap-2 rounded-md border border-line bg-surface px-2.5 text-muted focus-within:outline-2 focus-within:outline-primary">
-                    <AppIcon Name="search" Size="17" />
-                    <input type="search" class="w-full min-w-0 bg-transparent text-sm text-ink outline-none"
-                           aria-label="Search staff by name or email" placeholder="Search by name or email"
-                           @bind="_searchQuery" @bind:event="oninput" @bind:after="ResetStaffPage" />
-                </label>
-                <div class="grid grid-cols-2 gap-2 sm:flex">
-                    <AppSelect aria-label="Filter by role" @bind-Value="_roleFilter" @bind-Value:after="ResetStaffPage" Options="@RoleFilterOptions" />
-                    <AppSelect aria-label="Filter by status" @bind-Value="_statusFilter" @bind-Value:after="ResetStaffPage" Options="@StatusOptions" />
+        <AppTable TItem="UserAccountDto" Label="Staff directory" Items="@FilteredStaff.ToArray()" Columns="@StaffColumns"
+                  OnRefresh="LoadUsersAsync" ResetPageKey="@((_roleFilter, _statusFilter))"
+                  SearchLabel="Search staff by name or email" SearchPlaceholder="Search by name or email..."
+                  EmptyMessage="@(StaffList.Count == 0 ? "No staff accounts yet." : "No staff match these filters.")"
+                  NoResultsMessage="No staff match these filters.">
+            <Filters>
+                <div class="grid gap-1 text-sm font-medium">
+                    <label for="staff-role-filter">Role</label>
+                    <AppSelect id="staff-role-filter" aria-label="Filter by role" @bind-Value="_roleFilter" Options="@RoleFilterOptions" />
                 </div>
-            </div>
-            @if (filtered.Length == 0)
-            {
-                <p class="m-0 px-3 py-7 text-center text-sm text-muted" role="status">@(StaffList.Count == 0 ? "No staff accounts yet." : "No staff match these filters.")</p>
-            }
-            else
-            {
-                <div class="max-w-full overflow-x-auto" role="region" aria-label="Staff table scroll area" tabindex="0">
-                    <table class="erp-table w-full min-w-[38rem] border-collapse text-left text-sm" aria-label="Staff accounts">
-                        <thead class="border-b border-line bg-canvas text-xs text-muted">
-                            <tr>
-                                @foreach (var column in SortColumns)
-                                {
-                                    <th scope="col" class="whitespace-nowrap px-3 py-2" aria-sort="@(_sortColumn == column.Key ? (_sortDescending ? "descending" : "ascending") : null)">
-                                        <button type="button" class="font-semibold hover:text-ink focus-visible:outline-2 focus-visible:outline-primary" @onclick="() => SortStaff(column.Key)">
-                                            @column.Label
-                                            @if (_sortColumn == column.Key) { <span aria-hidden="true">@(_sortDescending ? "↓" : "↑")</span> }
-                                        </button>
-                                    </th>
-                                }
-                                <th scope="col" class="px-3 py-2 text-right">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-line">
-                            @foreach (var staff in rows)
-                            {
-                                var triggerId = $"staff-actions-{staff.Id:N}";
-                                <tr @key="staff.Id" class="hover:bg-canvas">
-                                    <th scope="row" class="px-3 py-1.5 font-normal">
-                                        <div class="flex items-center gap-2">
-                                            @if (!string.IsNullOrWhiteSpace(staff.ProfilePictureUrl))
-                                            {
-                                                <img src="@staff.ProfilePictureUrl" alt="" width="32" height="32" class="size-8 shrink-0 rounded-md object-cover" loading="lazy" />
-                                            }
-                                            else
-                                            {
-                                                <span aria-hidden="true" class="grid size-8 shrink-0 place-items-center rounded-md bg-canvas text-xs font-medium text-muted">@GetInitials(staff)</span>
-                                            }
-                                            <div class="min-w-0">
-                                                <p class="m-0 font-semibold">@FullName(staff)</p>
-                                                <p class="m-0 break-all text-xs text-muted">@staff.Email</p>
-                                            </div>
-                                        </div>
-                                    </th>
-                                    <td class="whitespace-nowrap px-3 py-1.5"><span class="rounded-md bg-canvas px-2 py-0.5 text-xs font-medium">@staff.Role</span></td>
-                                    <td class="whitespace-nowrap px-3 py-1.5 text-xs tabular-nums text-muted">@(staff.LastLoginAt?.ToKolkataTime().ToString("dd/MM/yyyy · HH:mm:ss") ?? "Never")</td>
-                                    <td class="whitespace-nowrap px-3 py-1.5 text-xs">
-                                        <span class="inline-flex items-center gap-1.5">
-                                            <span aria-hidden="true" class="size-1.5 rounded-full @(staff.IsActive ? "bg-success" : "bg-muted")"></span>@(staff.IsActive ? "Active" : "Inactive")
-                                        </span>
-                                    </td>
-                                    <td class="whitespace-nowrap px-3 py-1.5 text-right">
-                                        @if (staff.IsAdmin)
-                                        {
-                                            <span class="text-xs text-muted">Protected</span>
-                                        }
-                                        else
-                                        {
-                                            <button type="button" id="@triggerId" aria-label="@($"Actions for {FullName(staff)}")" aria-expanded="false"
-                                                    aria-controls="@($"{triggerId}-menu")" popovertarget="@($"{triggerId}-menu")" data-app-select-trigger
-                                                    class="inline-grid size-8 place-items-center rounded-md text-ink hover:bg-surface focus-visible:outline-2 focus-visible:outline-primary">
-                                                <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="8" cy="3" r="1.25"/><circle cx="8" cy="8" r="1.25"/><circle cx="8" cy="13" r="1.25"/></svg>
-                                            </button>
-                                            <div popover="auto" id="@($"{triggerId}-menu")" role="group" aria-labelledby="@triggerId" data-app-select-panel
-                                                 class="fixed inset-auto m-0 rounded-md border border-line bg-surface p-1 text-left text-sm shadow-lg">
-                                                <button type="button" tabindex="-1" data-app-select-option class="@StaffActionClass" @onclick="() => OpenEditDrawer(staff)">Edit account</button>
-                                                <button type="button" tabindex="-1" data-app-select-option class="@($"{StaffActionClass} text-danger-text")" @onclick="() => ConfirmDeleteAsync(staff)">Revoke access</button>
-                                            </div>
-                                        }
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
+                <div class="grid gap-1 text-sm font-medium">
+                    <label for="staff-status-filter">Status</label>
+                    <AppSelect id="staff-status-filter" aria-label="Filter by status" @bind-Value="_statusFilter" Options="@StatusOptions" />
                 </div>
-            }
-            @if (filtered.Length > 0)
-            {
-                <footer class="flex flex-wrap items-center justify-between gap-2 border-t border-line px-3 py-2 text-xs text-muted">
-                    <span aria-live="polite">Showing @(first + 1)–@Math.Min(first + PageSize, filtered.Length) of @filtered.Length</span>
-                    @if (pageCount > 1)
-                    {
-                        <div class="flex items-center gap-2" aria-label="Staff pages">
-                            <button type="button" class="@PagerClass" disabled="@(currentPage == 0)" @onclick="() => _staffPage = currentPage - 1">Previous</button>
-                            <span>Page @(currentPage + 1) of @pageCount</span>
-                            <button type="button" class="@PagerClass" disabled="@(currentPage >= pageCount - 1)" @onclick="() => _staffPage = currentPage + 1">Next</button>
-                        </div>
-                    }
-                </footer>
-            }
-        </section>
+            </Filters>
+            <Actions Context="staff">
+                @if (staff.IsAdmin)
+                {
+                    <span class="text-xs text-muted">Protected</span>
+                }
+                else
+                {
+                    var triggerId = $"staff-actions-{staff.Id:N}";
+                    <button type="button" id="@triggerId" aria-label="@($"Actions for {FullName(staff)}")" aria-expanded="false"
+                            aria-controls="@($"{triggerId}-menu")" popovertarget="@($"{triggerId}-menu")" data-app-select-trigger
+                            class="inline-grid size-8 place-items-center rounded-md text-ink hover:bg-surface focus-visible:outline-2 focus-visible:outline-primary">
+                        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="8" cy="3" r="1.25"/><circle cx="8" cy="8" r="1.25"/><circle cx="8" cy="13" r="1.25"/></svg>
+                    </button>
+                    <div popover="auto" id="@($"{triggerId}-menu")" role="group" aria-labelledby="@triggerId" data-app-select-panel
+                         class="fixed inset-auto m-0 rounded-md border border-line bg-surface p-1 text-left text-sm shadow-lg">
+                        <button type="button" tabindex="-1" data-app-select-option class="@StaffActionClass" @onclick="() => OpenEditDrawer(staff)">Edit account</button>
+                        <button type="button" tabindex="-1" data-app-select-option class="@($"{StaffActionClass} text-danger-text")" @onclick="() => ConfirmDeleteAsync(staff)">Revoke access</button>
+                    </div>
+                }
+            </Actions>
+        </AppTable>
     }
 </section>
 
@@ -247,7 +174,6 @@
 
 @code {
     private List<UserAccountDto> StaffList = [];
-    private string _searchQuery = string.Empty;
     private bool _loading = true;
     private bool _saving = false;
 
@@ -262,12 +188,8 @@
     private bool _deletingProcess = false;
     private UserAccountDto? _userToDelete = null;
 
-    private const int PageSize = 10;
     private const string StaffFieldClass = "min-h-9 w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60";
     private const string StaffActionClass = "block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-canvas focus-visible:outline-2 focus-visible:outline-primary";
-    private const string PagerClass = "min-h-8 rounded-md border border-line px-2 font-medium text-ink hover:bg-canvas focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40";
-    private static readonly (string Key, string Label)[] SortColumns =
-        [("name", "Staff member"), ("role", "Role"), ("login", "Last sign-in"), ("status", "Status")];
     private static readonly string[] Roles = ["Super Admin", "Back Office User", "Manager", "Employee"];
     private static readonly AppSelectOption[] FormRoleOptions = Roles.Select(role => AppSelectOption.From(role, role)).ToArray();
     private static readonly AppSelectOption[] RoleFilterOptions = [AppSelectOption.From("", "All roles"), .. FormRoleOptions];
@@ -276,11 +198,38 @@
 
     private string _roleFilter = "";
     private string _statusFilter = "";
-    private string _sortColumn = "name";
-    private bool _sortDescending;
     private string? _loadError;
     private bool _loadingRequest;
-    private int _staffPage;
+
+    private static readonly AppTableColumn<UserAccountDto>[] StaffColumns =
+    [
+        new("Staff member", staff => $"{FullName(staff)} {staff.Email}", FullName, CellTemplate: StaffMemberCell),
+        new("Role", staff => staff.Role, staff => staff.Role, CellTemplate: RoleCell),
+        new("Last sign-in", staff => staff.LastLoginAt?.ToKolkataTime().ToString("dd/MM/yyyy · HH:mm:ss") ?? "Never", staff => staff.LastLoginAt,
+            ValueClass: _ => "whitespace-nowrap text-xs text-muted"),
+        new("Status", staff => staff.IsActive ? "Active" : "Inactive", staff => staff.IsActive, CellTemplate: StatusCell)
+    ];
+
+    private static RenderFragment<UserAccountDto> StaffMemberCell => staff => @<div class="flex items-center gap-2">
+        @if (!string.IsNullOrWhiteSpace(staff.ProfilePictureUrl))
+        {
+            <img src="@staff.ProfilePictureUrl" alt="" width="32" height="32" class="size-8 shrink-0 rounded-md object-cover" loading="lazy" />
+        }
+        else
+        {
+            <span aria-hidden="true" class="grid size-8 shrink-0 place-items-center rounded-md bg-canvas text-xs font-medium text-muted">@GetInitials(staff)</span>
+        }
+        <div class="min-w-0">
+            <p class="m-0 font-semibold">@FullName(staff)</p>
+            <p class="m-0 break-all text-xs text-muted">@staff.Email</p>
+        </div>
+    </div>;
+
+    private static RenderFragment<UserAccountDto> RoleCell => staff => @<span class="whitespace-nowrap rounded-md bg-canvas px-2 py-0.5 text-xs font-medium">@staff.Role</span>;
+
+    private static RenderFragment<UserAccountDto> StatusCell => staff => @<span class="inline-flex items-center gap-1.5 whitespace-nowrap text-xs">
+        <span aria-hidden="true" class="size-1.5 rounded-full @(staff.IsActive ? "bg-success" : "bg-muted")"></span>@(staff.IsActive ? "Active" : "Inactive")
+    </span>;
 
     private (string Label, int Count)[] StaffStats =>
     [
@@ -290,40 +239,17 @@
         ("Employees", StaffList.Count(u => u.Role == "Employee"))
     ];
 
-    private IEnumerable<UserAccountDto> FilteredStaff
-    {
-        get
-        {
-            var search = _searchQuery.Trim();
-            var matches = StaffList.Where(u =>
-                (search.Length == 0 || FullName(u).Contains(search, StringComparison.OrdinalIgnoreCase) || u.Email.Contains(search, StringComparison.OrdinalIgnoreCase)) &&
-                (_roleFilter.Length == 0 || string.Equals(u.Role, _roleFilter, StringComparison.OrdinalIgnoreCase)) &&
-                (_statusFilter.Length == 0 || u.IsActive == (_statusFilter == "active")));
-            Func<UserAccountDto, IComparable?> sort = _sortColumn switch
-            {
-                "role" => u => u.Role,
-                "login" => u => u.LastLoginAt,
-                "status" => u => u.IsActive ? "Active" : "Inactive",
-                _ => FullName
-            };
-            var sorted = _sortDescending ? matches.OrderByDescending(sort) : matches.OrderBy(sort);
-            return sorted.ThenBy(u => u.Email, StringComparer.OrdinalIgnoreCase);
-        }
-    }
+    private IEnumerable<UserAccountDto> FilteredStaff =>
+        StaffList.Where(u =>
+            (_roleFilter.Length == 0 || string.Equals(u.Role, _roleFilter, StringComparison.OrdinalIgnoreCase)) &&
+            (_statusFilter.Length == 0 || u.IsActive == (_statusFilter == "active")))
+        .OrderBy(FullName, StringComparer.OrdinalIgnoreCase)
+        .ThenBy(u => u.Email, StringComparer.OrdinalIgnoreCase);
 
     private static string FullName(UserAccountDto staff)
     {
         var name = $"{staff.FirstName} {staff.LastName}".Trim();
         return name.Length == 0 ? staff.Email : name;
-    }
-
-    private void ResetStaffPage() => _staffPage = 0;
-
-    private void SortStaff(string column)
-    {
-        _sortDescending = _sortColumn == column && !_sortDescending;
-        _sortColumn = column;
-        ResetStaffPage();
     }
 
     protected override async Task OnInitializedAsync()
@@ -527,7 +453,7 @@
         }
     }
 
-    private string GetInitials(UserAccountDto user)
+    private static string GetInitials(UserAccountDto user)
     {
         var f = !string.IsNullOrEmpty(user.FirstName) ? user.FirstName[0].ToString() : "";
         var l = !string.IsNullOrEmpty(user.LastName) ? user.LastName[0].ToString() : "";

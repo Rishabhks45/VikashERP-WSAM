@@ -27,7 +27,7 @@
     </div>
     @if (!Loading && filtered.Length == 0)
     {
-        <p class="p-7 text-center text-sm text-muted">@EmptyMessage</p>
+        <p class="p-7 text-center text-sm text-muted">@(Items.Count > 0 ? (NoResultsMessage ?? EmptyMessage) : EmptyMessage)</p>
     }
     else
     {
@@ -75,7 +75,11 @@
                             @foreach (var column in Columns)
                             {
                                 <td class="px-4 py-2 @(column.RightAligned ? "text-right" : "text-left")">
-                                    @if (column.ValueClass is null)
+                                    @if (column.CellTemplate is not null)
+                                    {
+                                        @column.CellTemplate(item)
+                                    }
+                                    else if (column.ValueClass is null)
                                     {
                                         @column.Display(item)
                                     }
@@ -103,9 +107,10 @@
                 <label class="flex items-center gap-2">Rows
                     @{
                         var selectOptions2 = new List<AppSelectOption>();
-                        selectOptions2.Add(AppSelectOption.From("10", "10"));
-                        selectOptions2.Add(AppSelectOption.From("25", "25"));
-                        selectOptions2.Add(AppSelectOption.From("50", "50"));
+                        foreach (var size in PageSizeOptions)
+                        {
+                            selectOptions2.Add(AppSelectOption.From(size.ToString(), size.ToString()));
+                        }
                     }
                     <AppSelect aria-label="Rows per page" class="@Field" @bind-Value="_pageSize" @bind-Value:after="ResetPage" Options="@selectOptions2" />
                 </label>
@@ -124,11 +129,14 @@
     [Parameter] public RenderFragment? Filters { get; set; }
     [Parameter] public RenderFragment<TItem>? Actions { get; set; }
     [Parameter] public string EmptyMessage { get; set; } = "No matching records.";
+    [Parameter] public string? NoResultsMessage { get; set; }
     [Parameter] public string? SearchPlaceholder { get; set; }
     [Parameter] public string SearchLabel { get; set; } = "Search records";
     [Parameter] public bool Loading { get; set; }
     [Parameter] public EventCallback OnRefresh { get; set; }
+    [Parameter] public IReadOnlyList<int> PageSizeOptions { get; set; } = DefaultPageSizeOptions;
 
+    private static readonly int[] DefaultPageSizeOptions = [10, 25, 50];
     private const string Field = "rounded-md border border-line bg-surface px-2.5 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-primary";
     private string _query = "";
     private int _filterColumn = -1;
@@ -139,6 +147,9 @@
 
     protected override void OnParametersSet()
     {
+        if (PageSizeOptions.Count > 0 && !PageSizeOptions.Contains(_pageSize))
+            _pageSize = PageSizeOptions[0];
+
         if (Equals(ResetPageKey, _previousPageKey)) return;
         _previousPageKey = ResetPageKey;
         ResetPage();

@@ -300,35 +300,36 @@
             </div>
         </EditForm>
 
-        <section class="mt-5 min-w-0 rounded-md border border-line bg-surface text-ink" aria-labelledby="draft-queue-title">
-            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-line p-4">
+        <section class="erp-table-frame mt-5 min-w-0 text-ink" aria-labelledby="draft-queue-title">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-line p-3">
                 <h2 id="draft-queue-title" class="font-semibold">Pending drafts <span class="ml-2 text-sm font-normal tabular-nums text-muted">@_drafts.Count</span></h2>
                 <AppButton Secondary Loading="@_refreshingDrafts" Disabled="@_isSaving" OnClick="RefreshDraftsAsync">Refresh drafts</AppButton>
             </div>
             @if (!_drafts.Any())
             {
-                <p class="m-0 p-4 text-sm text-muted">No pending drafts.</p>
+                <p class="m-0 p-7 text-center text-sm text-muted">No pending drafts.</p>
             }
             else
             {
                 <div class="overflow-x-auto" role="region" aria-label="Draft invoice table scroll area" tabindex="0">
-                    <table aria-label="Pending drafts" class="erp-table w-full min-w-[32rem] text-left text-sm tabular-nums">
-                        <thead class="border-b border-line bg-canvas text-muted">
-                            <tr><th scope="col" class="px-4 py-2">Invoice no.</th><th scope="col" class="px-4 py-2">Customer</th><th scope="col" class="px-4 py-2">Date</th><th scope="col" class="px-4 py-2 text-right">Total</th><th scope="col" class="px-4 py-2 text-right">Actions</th></tr>
+                    <table aria-label="Pending drafts" class="erp-table w-full min-w-[34rem] text-left text-sm tabular-nums">
+                        <thead class="bg-canvas text-muted">
+                            <tr><th scope="col" class="px-4 py-3 font-semibold">Invoice no.</th><th scope="col" class="px-4 py-3 font-semibold">Customer</th><th scope="col" class="px-4 py-3 font-semibold">Date</th><th scope="col" class="px-4 py-3 text-right font-semibold">Total</th><th scope="col" class="px-4 py-3 text-right font-semibold">Actions</th></tr>
                         </thead>
                         <tbody class="divide-y divide-line">
                             @foreach (var draft in _drafts)
                             {
-                                <tr @key="draft.Id">
+                                <tr @key="draft.Id" class="hover:bg-canvas">
                                     <td class="px-4 py-2 font-semibold">@draft.InvoiceNumber</td>
                                     <td class="px-4 py-2">@draft.CustomerName</td>
                                     <td class="whitespace-nowrap px-4 py-2">@TimezoneService.FormatDate(draft.InvoiceDate)</td>
                                     <td class="whitespace-nowrap px-4 py-2 text-right">₹@draft.TotalAmount.ToString("N2")</td>
                                     <td class="whitespace-nowrap px-4 py-2 text-right">
-                                        <button type="button" class="min-h-9 rounded px-1.5 text-sm font-semibold text-link hover:underline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60"
-                                                disabled="@_isSaving" aria-label="@($"Edit {draft.InvoiceNumber}")" @onclick="@(() => LoadQueuedDraftAsync(draft.Id))">Edit</button>
-                                        <a class="inline-flex min-h-9 items-center rounded px-1.5 font-medium text-link hover:underline focus-visible:outline-2 focus-visible:outline-primary"
-                                           href="@($"/sales/print/{draft.Id}")" aria-label="@($"View or print {draft.InvoiceNumber}")">View / print</a>
+                                        <div class="flex flex-wrap justify-end gap-2">
+                                            <AppButton Secondary Disabled="@_isSaving" aria-label="@($"Edit {draft.InvoiceNumber}")" OnClick="@(() => LoadQueuedDraftAsync(draft.Id))">Edit</AppButton>
+                                            <a class="inline-flex min-h-9 items-center rounded-md border border-line bg-surface px-2.5 text-sm font-medium text-ink hover:bg-canvas focus-visible:outline-2 focus-visible:outline-primary"
+                                               href="@($"/sales/print/{draft.Id}")" aria-label="@($"View or print {draft.InvoiceNumber}")">View / print</a>
+                                        </div>
                                     </td>
                                 </tr>
                             }

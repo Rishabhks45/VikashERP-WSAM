@@ -472,24 +472,31 @@
 .dashboard-table {
     width: 100%;
     border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
 }
 
 .dashboard-table th {
-    font-size: 0.7rem;
-    font-weight: 700;
-    color: var(--table-header-color);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    padding: 8px 10px;
-    border-bottom: var(--card-border);
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--erp-muted);
+    background-color: var(--erp-canvas);
+    text-transform: none;
+    letter-spacing: normal;
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--erp-line);
     text-align: left;
 }
 
 .dashboard-table td {
-    font-size: 0.8rem;
-    padding: 8px 10px;
-    border-bottom: 1px solid var(--table-border);
-    color: var(--text-main);
+    font-size: 0.8125rem;
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--erp-line);
+    color: var(--erp-ink);
+    background-color: var(--erp-surface);
+}
+
+.dashboard-table tbody tr:hover td {
+    background-color: var(--erp-canvas);
 }
 
 .dashboard-table tr:last-child td {
@@ -497,7 +504,7 @@
 }
 
 .bold-td {
-    font-weight: 700;
+    font-weight: 600;
 }
 
 .right-align {
@@ -505,7 +512,7 @@
 }
 
 .mono-text {
-    font-family: monospace;
+    font-variant-numeric: tabular-nums;
 }
 
 /* Badges for Low Stock */

@@ -10,13 +10,13 @@
             }
         </div>
     }
-    <div class="overflow-hidden" aria-hidden="true">
-        <table class="erp-table w-full min-w-0 table-fixed">
+    <div class="overflow-x-auto" aria-hidden="true">
+        <table class="erp-table w-full min-w-[34rem] text-left text-sm">
             <thead class="bg-canvas">
                 <tr>
                     @for (var col = 0; col < Math.Max(1, Columns); col++)
                     {
-                        <th class="@CellClass(col)"><AppSkeleton Class="h-3 w-3/4" /></th>
+                        <th class="px-4 py-3"><AppSkeleton Class="h-3 w-3/4" /></th>
                     }
                 </tr>
             </thead>
@@ -26,7 +26,7 @@
                     <tr>
                         @for (var col = 0; col < Math.Max(1, Columns); col++)
                         {
-                            <td class="@CellClass(col)">
+                            <td class="px-4 py-2">
                                 <AppSkeleton Class="@(col == 0 ? "h-4 w-4/5" : "h-4 w-2/3")" />
                             </td>
                         }
@@ -44,6 +44,5 @@
     [Parameter] public int FilterControls { get; set; }
     [Parameter] public bool Inset { get; set; }
 
-    private string ContainerClass => Inset ? "min-w-0" : "min-w-0 overflow-hidden rounded-lg border border-line bg-surface";
-    private static string CellClass(int column) => column > 2 ? "hidden px-3 py-3 md:table-cell" : "px-3 py-3";
+    private string ContainerClass => Inset ? "min-w-0" : "erp-table-frame overflow-hidden";
 }

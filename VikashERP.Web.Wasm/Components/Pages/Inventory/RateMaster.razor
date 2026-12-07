@@ -46,7 +46,7 @@ else
                             @foreach (var column in Columns)
                             {
                                 var sort = _sort.FindIndex(x => x.Key == column.Key);
-                                <th scope="col" class="px-3 py-3 @(column.Numeric ? "text-right" : "text-left")"
+                                <th scope="col" class="px-4 py-3 @(column.Numeric ? "text-right" : "text-left")"
                                     aria-sort="@(sort == 0 ? (_sort[0].Descending ? "descending" : "ascending") : null)">
                                     <button type="button" class="rounded font-semibold hover:text-link focus-visible:outline-2 focus-visible:outline-primary"
                                             title="Shift-click to sort by multiple columns" @onclick="e => SortBy(column.Key, e.ShiftKey)">
@@ -55,7 +55,7 @@ else
                                     </button>
                                 </th>
                             }
-                            <th scope="col" class="px-3 py-3 text-right">Actions</th>
+                            <th scope="col" class="px-4 py-3 text-right">Actions</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-line">
@@ -63,23 +63,23 @@ else
                         {
                             @if (_group != "None")
                             {
-                                <tr class="bg-canvas"><th colspan="8" scope="row" class="px-3 py-2 text-left text-sm">@group.Key</th></tr>
+                                <tr class="bg-canvas"><th colspan="8" scope="row" class="px-4 py-2 text-left text-sm">@group.Key</th></tr>
                             }
                             @foreach (var row in group)
                             {
                                 <tr @key="row.VariantId" class="hover:bg-canvas">
-                                    <td class="px-3 py-2">@row.ProductCategory</td>
-                                    <th scope="row" class="px-3 py-2 text-left font-medium">@row.ProductName</th>
-                                    <td class="px-3 py-2">@row.Size</td>
-                                    <td class="px-3 py-2">@row.Thickness</td>
-                                    <td class="px-3 py-2 text-right whitespace-nowrap">₹ @row.LastPurchaseRate.ToString("N2") / @row.LastPurchaseRateOn</td>
-                                    <td class="px-3 py-2 text-right">
+                                    <td class="px-4 py-2">@row.ProductCategory</td>
+                                    <th scope="row" class="px-4 py-2 text-left font-medium">@row.ProductName</th>
+                                    <td class="px-4 py-2">@row.Size</td>
+                                    <td class="px-4 py-2">@row.Thickness</td>
+                                    <td class="px-4 py-2 text-right whitespace-nowrap">₹ @row.LastPurchaseRate.ToString("N2") / @row.LastPurchaseRateOn</td>
+                                    <td class="px-4 py-2 text-right">
                                         <input type="number" min="0" step="any" aria-label="@($"Margin for {row.ProductName}, {row.Size}")"
                                                class="@($"{FieldClass} max-w-28 text-right")" value="@row.DefaultMargin.ToString(System.Globalization.CultureInfo.InvariantCulture)"
                                                disabled="@_savingProducts.Contains(row.ProductId)" @onchange="e => ChangeMargin(row, e)" />
                                     </td>
-                                    <td class="px-3 py-2 text-right font-semibold whitespace-nowrap text-success-text">₹ @row.SellingRate.ToString("N2") / @row.LastPurchaseRateOn</td>
-                                    <td class="px-3 py-2 text-right">
+                                    <td class="px-4 py-2 text-right font-semibold whitespace-nowrap text-success-text">₹ @row.SellingRate.ToString("N2") / @row.LastPurchaseRateOn</td>
+                                    <td class="px-4 py-2 text-right">
                                         @if (row.IsDirty)
                                         {
                                             <AppButton Loading="@_savingProducts.Contains(row.ProductId)" OnClick="() => SaveVariantAsync(row)">Save</AppButton>
@@ -93,8 +93,17 @@ else
             </div>
         }
         <footer class="flex flex-wrap items-center justify-between gap-2 border-t border-line p-3 text-sm">
-            <span class="text-muted">@rows.Count variants · Page @(currentPage + 1) of @totalPages</span>
-            <div class="flex gap-2">
+            <span class="text-muted" aria-live="polite">@rows.Count records · Page @(currentPage + 1) of @totalPages</span>
+            <div class="flex flex-wrap items-center gap-2">
+                <label class="flex items-center gap-2">Rows
+                    @{
+                        var selectOptions3 = new List<AppSelectOption>();
+                        selectOptions3.Add(AppSelectOption.From("10", "10"));
+                        selectOptions3.Add(AppSelectOption.From("25", "25"));
+                        selectOptions3.Add(AppSelectOption.From("50", "50"));
+                    }
+                    <AppSelect Disabled="@_isLoading" aria-label="Rows per page" class="@FieldClass" @bind-Value="_pageSize" @bind-Value:after="ResetPage" Options="@selectOptions3" />
+                </label>
                 <AppButton Secondary Disabled="@(currentPage == 0)" OnClick="() => _page = currentPage - 1">Previous</AppButton>
                 <AppButton Secondary Disabled="@(currentPage + 1 >= totalPages)" OnClick="() => _page = currentPage + 1">Next</AppButton>
             </div>
@@ -104,19 +113,20 @@ else
 
 @code {
     private RenderFragment RateFilters => @<text>
-        <div class="grid items-end gap-2 border-b border-line p-2.5 sm:grid-cols-[minmax(0,16rem)_minmax(0,11rem)] lg:grid-cols-[minmax(0,16rem)_minmax(0,11rem)_minmax(0,11rem)_minmax(0,7rem)] sm:justify-start">
-            <label class="grid gap-1 text-sm font-medium">Search variants
-                <input type="search" class="@FieldClass" placeholder="Search variants" disabled="@_isLoading" @bind="_searchString" @bind:event="oninput" @bind:after="ResetPage" />
+        <div class="erp-table-toolbar flex flex-wrap items-end border-b border-line p-2.5">
+            <label class="erp-search-field grid min-w-0 gap-1">
+                <span class="sr-only">Search variants</span>
+                <input type="search" aria-label="Search variants" class="@FieldClass" placeholder="Search variants" disabled="@_isLoading" @bind="_searchString" @bind:event="oninput" @bind:after="ResetPage" />
             </label>
-            <div class="grid gap-1 text-sm font-medium">Filter by
+            <label class="grid gap-1 text-sm font-medium">Filter column
                 @{
                     var selectOptions1 = new List<AppSelectOption>();
                     selectOptions1.Add(AppSelectOption.From("All", "All columns"));
                     foreach (var column in Columns) { selectOptions1.Add(AppSelectOption.From(column.Key, column.Title)); }
                 }
                 <AppSelect Disabled="@_isLoading" class="@FieldClass" @bind-Value="_filterColumn" @bind-Value:after="ResetPage" aria-label="Filter column" Options="@selectOptions1" />
-            </div>
-            <div class="grid gap-1 text-sm font-medium">Group by
+            </label>
+            <label class="grid gap-1 text-sm font-medium">Group by
                 @{
                     var selectOptions2 = new List<AppSelectOption>();
                     selectOptions2.Add(AppSelectOption.From("None", "None"));
@@ -125,16 +135,7 @@ else
                     selectOptions2.Add(AppSelectOption.From("CategoryProduct", "Category then product"));
                 }
                 <AppSelect Disabled="@_isLoading" class="@FieldClass" @bind-Value="_group" @bind-Value:after="ResetPage" aria-label="Group" Options="@selectOptions2" />
-            </div>
-            <div class="grid gap-1 text-sm font-medium">Rows per page
-                @{
-                    var selectOptions3 = new List<AppSelectOption>();
-                    selectOptions3.Add(AppSelectOption.From("10", "10"));
-                    selectOptions3.Add(AppSelectOption.From("25", "25"));
-                    selectOptions3.Add(AppSelectOption.From("50", "50"));
-                }
-                <AppSelect Disabled="@_isLoading" class="@FieldClass" @bind-Value="_pageSize" @bind-Value:after="ResetPage" aria-label="Page size" Options="@selectOptions3" />
-            </div>
+            </label>
         </div>
     </text>;
 

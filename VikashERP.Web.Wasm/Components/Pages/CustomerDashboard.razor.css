@@ -1306,29 +1306,39 @@
 /* Custom Table style for dashboard */
 .erp-table-responsive {
     overflow-x: auto;
+    border: 1px solid var(--erp-line);
+    border-radius: 0.5rem;
+    background: var(--erp-surface);
 }
 
 .erp-data-table {
     width: 100%;
     border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
 }
 
 .erp-data-table th {
-    font-size: 0.72rem;
-    font-weight: 800;
-    color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    padding: 10px;
-    border-bottom: var(--card-border);
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--erp-muted);
+    background-color: var(--erp-canvas);
+    text-transform: none;
+    letter-spacing: normal;
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--erp-line);
     text-align: left;
 }
 
 .erp-data-table td {
-    font-size: 0.8rem;
-    padding: 10px;
-    border-bottom: 1px solid var(--card-border);
-    color: var(--text-main);
+    font-size: 0.8125rem;
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--erp-line);
+    color: var(--erp-ink);
+    background-color: var(--erp-surface);
+}
+
+.erp-data-table tbody tr:hover td {
+    background-color: var(--erp-canvas);
 }
 
 .erp-data-table tr:last-child td {
@@ -1336,8 +1346,8 @@
 }
 
 .font-mono-bold {
-    font-family: monospace;
-    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
 }
 
 .text-color-primary {
