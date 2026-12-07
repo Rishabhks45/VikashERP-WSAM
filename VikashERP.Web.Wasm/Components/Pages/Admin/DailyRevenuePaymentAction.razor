@@ -9,9 +9,9 @@ else
             @AdjustButton
         </Authorized>
         <NotAuthorized>
-            <button type="button" class="drv3-btn drv3-btn-lock" title="Locked" disabled>
+            <AppButton Secondary Disabled="true" aria-label="Payment locked" title="Locked">
                 <AppIcon Name="lock" Size="16" />
-            </button>
+            </AppButton>
         </NotAuthorized>
     </AuthorizeView>
 }
@@ -23,8 +23,7 @@ else
     [Parameter]
     public EventCallback OnAdjust { get; set; }
 
-    private RenderFragment AdjustButton => @<button type="button" class="drv3-btn drv3-btn-edit"
-                                                        title="Adjust Payment" @onclick="OnAdjust">
+    private RenderFragment AdjustButton => @<AppButton Secondary aria-label="Adjust payment" title="Adjust Payment" OnClick="OnAdjust">
         <AppIcon Name="edit" Size="16" />
-    </button>;
+    </AppButton>;
 }

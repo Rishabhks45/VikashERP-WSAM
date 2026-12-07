@@ -1,550 +1,301 @@
 @page "/audit"
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using System.Globalization
+@using OfficeOpenXml
+@using OfficeOpenXml.Style
+@using VikashERP.SharedKernel.Enums
 @using VikashERP.Web.Wasm.Models
 @using VikashERP.Web.Wasm.Services
 @using VikashERP.Web.Wasm.Services.Interfaces
-@using VikashERP.SharedKernel.Enums
 @inject ISalesWebService SalesService
 @inject ICustomerWebService CustomerWebService
 @inject IExpenseWebService ExpenseWebService
 @inject INotificationService NotificationService
 @inject IJSRuntime JSRuntime
-@using OfficeOpenXml
-@using OfficeOpenXml.Style
-@using System.Globalization
 
 <PageTitle>Daily Revenue Audit - Vikash Iron &amp; Steel</PageTitle>
 
-<div class="drv3-container" aria-busy="@Loading.ToString().ToLowerInvariant()">
+<div class="mb-8 grid min-w-0 gap-4 text-ink" aria-busy="@Loading.ToString().ToLowerInvariant()">
+    <header class="erp-page-heading flex flex-col items-start justify-between gap-3 border-b border-line pb-3 lg:flex-row lg:items-center">
+        <div class="min-w-0">
+            <p class="mb-0.5 text-[0.6875rem] font-semibold uppercase leading-tight tracking-wide text-muted">Billing &amp; Collections</p>
+            <h1 class="text-xl font-bold">Daily Revenue Audit</h1>
+            <p class="mt-1 text-sm text-muted">Fiscal tracking for @(SelectedDate?.ToString("dd MMMM yyyy") ?? "all time")</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <AppDatePicker @bind-Value="SelectedDate" aria-label="Revenue audit date" />
+            <AppButton Secondary Disabled="@Loading" OnClick="DownloadLedger"><AppIcon Name="download" /> Export Excel</AppButton>
+            <AppButton Secondary Disabled="@Loading" OnClick="PrintLedger"><AppIcon Name="invoice" /> Print Ledger</AppButton>
+        </div>
+    </header>
+
     @if (Loading)
     {
-        <span class="sr-only" role="status">Loading daily revenue audit</span>
+        <AppSummarySkeleton Cards="5" GridClass="grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5" />
+        <AppTableSkeleton Label="Loading trade ledger" Columns="7" FilterControls="2" />
+        <AppTableSkeleton Label="Loading quick collections" Columns="7" FilterControls="2" />
     }
-
-    <!-- ═══════════════════════════════════════════════ HEADER TOOLBAR ═══ -->
-    <div class="drv3-header">
-        <PageHeader Title="Daily Revenue Audit" Section="Billing & Collections"
-                    Description="@($"Fiscal tracking for {SelectedDate?.ToString("dd MMMM yyyy") ?? "all time"}")" />
-        <div class="drv3-header-right">
-            <div class="drv3-toolbar-controls">
-                <div class="drv3-search-wrap erp-search-field erp-search-field--short">
-                    <input type="search" aria-label="Search customer or invoice" class="drv3-search min-h-10 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/75 focus-visible:outline-2 focus-visible:outline-primary" value="@_searchQuery" @oninput="e => OnSearchChanged(e.Value?.ToString() ?? string.Empty)" placeholder="Search customer, invoice..." />
-                </div>
-                <div class="drv3-date-wrap">
-                    <AppDatePicker @bind-Value="SelectedDate" aria-label="Revenue date" class="drv3-date" />
-                </div>
-                <div class="flex flex-wrap gap-2">
-                    <AppButton Secondary Disabled="@Loading" OnClick="DownloadLedger"><AppIcon Name="download" /> Export Excel</AppButton>
-                    <AppButton Secondary Disabled="@Loading" OnClick="PrintLedger">Print Ledger</AppButton>
-                </div>
+    else
+    {
+        var efficiency = GetCollectionEfficiency();
+        <AppGrid Class="grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5" role="region" aria-label="Daily revenue summary">
+            <div class="@Metric">
+                <span class="text-xs text-muted">Total Daily Revenue</span>
+                <strong class="@MetricValue">&#8377;@Fmt(ReconTotalBill + FilteredPayments.Sum(p => p.Amount), "N0")</strong>
+                <span class="mt-0.5 block text-xs text-muted">Billing + Quick Collections</span>
             </div>
-        </div>
-    </div>
-
-    <!-- ══════════════════════════════════════════════════ KPI CARDS ═══ -->
-    <div class="drv3-kpi-grid">
-
-        <!-- Total Daily Revenue -->
-        <div class="drv3-kpi drv3-kpi-revenue">
-            <div class="drv3-kpi-body">
-                <div class="drv3-kpi-badge drv3-badge-revenue">
-                    <AppIcon Name="chart" Class="drv3-kpi-icon" />
-                </div>
-                <div class="drv3-kpi-info">
-                    <span class="drv3-kpi-label">TOTAL DAILY REVENUE</span>
-                    <span class="drv3-kpi-value">@if (Loading) { <AppSkeleton Class="h-6 w-16" /> } else { <text>₹@Fmt(FilteredInvoices.Sum(b => b.TotalAmount) + FilteredPayments.Sum(p => p.Amount), "N0")</text> }</span>
-                    <span class="drv3-kpi-sub">Billing + Quick Collections</span>
-                </div>
+            <div class="@Metric">
+                <span class="text-xs text-muted">Total Bill</span>
+                <strong class="@MetricValue">&#8377;@Fmt(ReconTotalBill, "N0")</strong>
+                <span class="mt-0.5 block text-xs text-muted">@FilteredInvoices.Count @(FilteredInvoices.Count == 1 ? "Invoice" : "Invoices")</span>
             </div>
-        </div>
-
-        <!-- Total Bill -->
-        <div class="drv3-kpi drv3-kpi-billing">
-            <div class="drv3-kpi-body">
-                <div class="drv3-kpi-badge drv3-badge-billing">
-                    <AppIcon Name="invoice" Class="drv3-kpi-icon" />
-                </div>
-                <div class="drv3-kpi-info">
-                    <span class="drv3-kpi-label">TOTAL BILL</span>
-                    <span class="drv3-kpi-value">@if (Loading) { <AppSkeleton Class="h-6 w-16" /> } else { <text>₹@Fmt(FilteredInvoices.Sum(b => b.TotalAmount), "N0")</text> }</span>
-                    <span class="drv3-kpi-sub">@if (Loading) { <AppSkeleton Class="h-3 w-24" /> } else { <text>@FilteredInvoices.Count @(FilteredInvoices.Count == 1 ? "Invoice" : "Invoices")</text> }</span>
-                </div>
+            <div class="@Metric">
+                <span class="text-xs text-muted">Total Due</span>
+                <strong class="@($"{MetricValue} {(ReconTotalDue > 0 ? "text-danger-text" : "")}")">&#8377;@Fmt(ReconTotalDue, "N0")</strong>
+                <span class="mt-0.5 block text-xs text-muted">Total receivables</span>
             </div>
-        </div>
-
-        <!-- Total Due -->
-        <div class="drv3-kpi drv3-kpi-due">
-            <div class="drv3-kpi-body">
-                <div class="drv3-kpi-badge drv3-badge-due">
-                    <AppIcon Name="calendar" Class="drv3-kpi-icon" />
-                </div>
-                <div class="drv3-kpi-info">
-                    <span class="drv3-kpi-label">TOTAL DUE</span>
-                    <span class="drv3-kpi-value">@if (Loading) { <AppSkeleton Class="h-6 w-16" /> } else { <text>₹@Fmt(FilteredInvoices.Sum(b => b.DueAmount), "N0")</text> }</span>
-                    <span class="drv3-kpi-sub">Total receivables</span>
-                </div>
+            <div class="@Metric">
+                <span class="text-xs text-muted">Quick Collections</span>
+                <strong class="@MetricValue">&#8377;@Fmt(FilteredPayments.Sum(p => p.Amount), "N0")</strong>
+                <span class="mt-0.5 block text-xs text-muted">@FilteredPayments.Count Due payments</span>
             </div>
-        </div>
-
-        <!-- Quick Collections -->
-        <div class="drv3-kpi drv3-kpi-quick">
-            <div class="drv3-kpi-body">
-                <div class="drv3-kpi-badge drv3-badge-quick">
-                    <AppIcon Name="trend-up" Class="drv3-kpi-icon" />
-                </div>
-                <div class="drv3-kpi-info">
-                    <span class="drv3-kpi-label">TOTAL QUICK COLLECTION</span>
-                    <span class="drv3-kpi-value">@if (Loading) { <AppSkeleton Class="h-6 w-16" /> } else { <text>₹@Fmt(FilteredPayments.Sum(p => p.Amount), "N0")</text> }</span>
-                    <span class="drv3-kpi-sub">@if (Loading) { <AppSkeleton Class="h-3 w-24" /> } else { <text>@FilteredPayments.Count Due payments</text> }</span>
-                </div>
+            <div class="@Metric">
+                <span class="text-xs text-muted">Collection Efficiency</span>
+                <strong class="@($"{MetricValue} {GetEfficiencyClass(efficiency)}")">@efficiency.ToString("N0")%</strong>
+                <span class="mt-0.5 block text-xs text-muted">@GetEfficiencyStatus(efficiency)</span>
             </div>
-        </div>
+        </AppGrid>
 
-        <!-- Collection Efficiency -->
-        <div class="drv3-kpi drv3-kpi-efficiency">
-            <div class="drv3-kpi-body">
-                <div class="drv3-kpi-badge drv3-badge-efficiency">
-                    <AppIcon Name="award" Class="drv3-kpi-icon" />
-                </div>
-                <div class="drv3-kpi-info">
-                    <span class="drv3-kpi-label">COLLECTION EFFICIENCY</span>
-                    <span class="drv3-kpi-value">@if (Loading) { <AppSkeleton Class="h-6 w-16" /> } else { <text>@GetCollectionEfficiency().ToString("N0")%</text> }</span>
-                    <span class="drv3-kpi-sub @GetEfficiencyClass(GetCollectionEfficiency())">@if (Loading) { <AppSkeleton Class="h-3 w-24" /> } else { <text>@GetEfficiencyStatus(GetCollectionEfficiency())</text> }</span>
-                </div>
+        <section class="min-w-0" aria-labelledby="trade-ledger-title">
+            <div class="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+                <h2 id="trade-ledger-title" class="text-base font-semibold">Trade Ledger Snapshot</h2>
+                <span class="text-xs text-muted">Realtime fiscal synchronization</span>
             </div>
-        </div>
-
-    </div>
-
-    <!-- ═══════════════════════════════════════ TRADE LEDGER SNAPSHOT ═══ -->
-    <div class="drv3-panel">
-        <div class="drv3-panel-header">
-            <div>
-                <h2 class="drv3-panel-title">TRADE LEDGER SNAPSHOT</h2>
-                <p class="drv3-panel-sub">Realtime fiscal synchronization</p>
-            </div>
-        </div>
-
-        <div class="overflow-x-auto"><table class="erp-table drv3-ledger-table w-full min-w-[42rem]">
-            <colgroup>
-                <col style="width: 25%;" />
-                <col style="width: 10%;" />
-                <col style="width: 14%;" />
-                <col style="width: 14%;" />
-                <col style="width: 14%;" />
-                <col style="width: 14%;" />
-                <col style="width: 9%;" />
-            </colgroup>
-            <thead><tr>
-                <th scope="col">
-                    <button type="button" class="drv3-sort text-inherit hover:underline" disabled="@Loading" @onclick="() => SortInvoice(0)">Invoice No / Customer @SortIndicator(0, _invoiceSort, _invoiceDesc)</button>
-                </th>
-                <th scope="col" class="ta-c">
-                    <button type="button" class="drv3-sort text-inherit hover:underline" disabled="@Loading" @onclick="() => SortInvoice(1)">Weight (KG) @SortIndicator(1, _invoiceSort, _invoiceDesc)</button>
-                </th>
-                <th scope="col" class="ta-r">
-                    <button type="button" class="drv3-sort text-inherit hover:underline" disabled="@Loading" @onclick="() => SortInvoice(2)">Total Bill (₹) @SortIndicator(2, _invoiceSort, _invoiceDesc)</button>
-                </th>
-                <th scope="col" class="ta-r drv3-th-cash">
-                    <button type="button" class="drv3-sort text-inherit hover:underline" disabled="@Loading" @onclick="() => SortInvoice(3)">Collected (Cash) @SortIndicator(3, _invoiceSort, _invoiceDesc)</button>
-                </th>
-                <th scope="col" class="ta-r drv3-th-bank">
-                    <button type="button" class="drv3-sort text-inherit hover:underline" disabled="@Loading" @onclick="() => SortInvoice(4)">Collected (A/C) @SortIndicator(4, _invoiceSort, _invoiceDesc)</button>
-                </th>
-                <th scope="col" class="ta-r drv3-th-due">
-                    <button type="button" class="drv3-sort text-inherit hover:underline" disabled="@Loading" @onclick="() => SortInvoice(5)">Outstanding (Due) @SortIndicator(5, _invoiceSort, _invoiceDesc)</button>
-                </th>
-                <th scope="col" class="ta-r">Actions</th>
-            </tr></thead><tbody>
-            @if (Loading)
-            {
-                @for (var row = 0; row < 4; row++)
-                {
-                    <tr aria-hidden="true">
-                        <td>
-                            <div class="drv3-customer">
-                                <AppSkeleton Class="size-8 shrink-0 rounded-full" />
-                                <div class="drv3-cust-info min-w-0">
-                                    <AppSkeleton Class="h-3 w-24 max-w-full" />
-                                    <AppSkeleton Class="mt-1 h-2.5 w-16" />
-                                </div>
-                            </div>
-                        </td>
-                        <td class="ta-c"><AppSkeleton Class="mx-auto h-3 w-12" /></td>
-                        <td class="ta-r"><AppSkeleton Class="ml-auto h-3 w-14" /></td>
-                        @for (var col = 0; col < 3; col++)
-                        {
-                            <td class="ta-r"><AppSkeleton Class="ml-auto h-3 w-14" /></td>
-                        }
-                        <td><AppSkeleton Class="ml-auto h-4 w-16" /></td>
-                    </tr>
-                }
-            }
-            else
-            {
-                @foreach (var context in SortedInvoices)
-                {
+            <AppTable TItem="InvoiceListDto" Label="Trade Ledger Snapshot" Items="@FilteredInvoices.ToArray()"
+                      Columns="@InvoiceColumns" ResetPageKey="@SelectedDate"
+                      SearchPlaceholder="Search customer or invoice..." EmptyMessage="No trade ledger records found for this date.">
+                <Actions Context="invoice">
+                    <DailyRevenuePaymentAction IsWithinEditWindow="@IsWithinPaymentEditWindow(invoice)"
+                                               OnAdjust="@(() => OpenEditPayment(invoice))" />
+                </Actions>
+                <TableFooter>
                     <tr>
-                    @{
-                        var initials = string.IsNullOrEmpty(context.CustomerName) ? "?"
-                            : context.CustomerName.Length >= 2
-                                ? context.CustomerName.Substring(0, 2).ToUpper()
-                                : context.CustomerName.Substring(0, 1).ToUpper();
-                    }
-                    <td>
-                        <div class="drv3-customer">
-                            <div class="drv3-avatar drv3-avatar-ledger">@initials</div>
-                            <div class="drv3-cust-info">
-                                <span class="drv3-cust-name">@context.CustomerName</span>
-                                <span class="drv3-inv-num">@context.InvoiceNumber</span>
-                            </div>
-                        </div>
-                    </td>
-                    <td class="ta-c drv3-mono">@Fmt(context.TotalWeightKg)</td>
-                    <td class="ta-r drv3-mono drv3-total-bill">₹@Fmt(context.TotalAmount)</td>
-                    <td class="ta-r drv3-mono drv3-cash">₹@Fmt(context.CashAmount)</td>
-                    <td class="ta-r drv3-mono drv3-bank">₹@Fmt(context.BankAmount)</td>
-                    <td class="ta-r drv3-mono drv3-due">₹@Fmt(context.DueAmount)</td>
-                    <td class="ta-r">
-                        <div class="drv3-actions">
-                            <DailyRevenuePaymentAction IsWithinEditWindow="@IsWithinPaymentEditWindow(context)"
-                                                       OnAdjust="@(() => OpenEditPayment(context))" />
-                        </div>
-                    </td>
-                </tr>
-                }
-                @if (SortedInvoices.Count == 0)
-                {
-                    <tr><td colspan="7">
-                    <div class="drv3-empty">
-                        <AppIcon Name="box" />
-                        <p>No trade ledger records found for this date.</p>
-                    </div>
-                </td></tr>
-                }
-            }
-            </tbody>
-            <tfoot><tr>
-                <td class="drv3-grand-total-label">GRAND TOTAL (कुल योग)</td>
-                <td class="drv3-grand-total-cell ta-c drv3-mono">@if (Loading) { <AppSkeleton Class="mx-auto h-3 w-14" /> } else { <text>@Fmt(FilteredInvoices.Sum(b => b.TotalWeightKg))</text> }</td>
-                <td class="drv3-grand-total-cell ta-r drv3-mono">@if (Loading) { <AppSkeleton Class="ml-auto h-3 w-14" /> } else { <text>₹@Fmt(FilteredInvoices.Sum(b => b.TotalAmount))</text> }</td>
-                <td class="drv3-grand-total-cell ta-r drv3-mono drv3-cash">@if (Loading) { <AppSkeleton Class="ml-auto h-3 w-14" /> } else { <text>₹@Fmt(FilteredInvoices.Sum(b => b.CashAmount))</text> }</td>
-                <td class="drv3-grand-total-cell ta-r drv3-mono drv3-bank">@if (Loading) { <AppSkeleton Class="ml-auto h-3 w-14" /> } else { <text>₹@Fmt(FilteredInvoices.Sum(b => b.BankAmount))</text> }</td>
-                <td class="drv3-grand-total-cell ta-r drv3-mono drv3-due">@if (Loading) { <AppSkeleton Class="ml-auto h-3 w-14" /> } else { <text>₹@Fmt(FilteredInvoices.Sum(b => b.DueAmount))</text> }</td>
-                <td class="drv3-grand-total-cell"></td>
-            </tr></tfoot>
-        </table></div>
-    </div>
-
-    <!-- ═══════════════════════════════════════════ QUICK COLLECTIONS ═══ -->
-    <div class="drv3-panel drv3-panel-quick">
-        <div class="drv3-panel-header">
-            <div>
-                <h2 class="drv3-panel-title">Quick Collections</h2>
-                <p class="drv3-panel-sub">Due payments received today</p>
-            </div>
-        </div>
-
-        <div class="overflow-x-auto"><table class="erp-table drv3-ledger-table w-full min-w-[42rem]">
-            <colgroup>
-                <col style="width: 30%;" />
-                <col style="width: 15%;" />
-                <col style="width: 10%;" />
-                <col style="width: 15%;" />
-                <col style="width: 15%;" />
-                <col style="width: 15%;" />
-                <col style="width: 0%;" />
-            </colgroup>
-            <thead><tr>
-                <th scope="col">
-                    <button type="button" class="drv3-sort text-inherit hover:underline" disabled="@Loading" @onclick="() => SortPayment(0)">Customer @SortIndicator(0, _paymentSort, _paymentDesc)</button>
-                </th>
-                <th scope="col" class="ta-c">
-                    <button type="button" class="drv3-sort text-inherit hover:underline" disabled="@Loading" @onclick="() => SortPayment(1)">Time @SortIndicator(1, _paymentSort, _paymentDesc)</button>
-                </th>
-                <th scope="col" class="ta-c">
-                    <button type="button" class="drv3-sort text-inherit hover:underline" disabled="@Loading" @onclick="() => SortPayment(2)">Mode @SortIndicator(2, _paymentSort, _paymentDesc)</button>
-                </th>
-                <th scope="col" class="ta-r drv3-th-cash">
-                    <button type="button" class="drv3-sort text-inherit hover:underline" disabled="@Loading" @onclick="() => SortPayment(3)">Collected (Cash) @SortIndicator(3, _paymentSort, _paymentDesc)</button>
-                </th>
-                <th scope="col" class="ta-r drv3-th-bank">
-                    <button type="button" class="drv3-sort text-inherit hover:underline" disabled="@Loading" @onclick="() => SortPayment(4)">Collected (A/C) @SortIndicator(4, _paymentSort, _paymentDesc)</button>
-                </th>
-                <th scope="col" class="ta-r">
-                    <button type="button" class="drv3-sort text-inherit hover:underline" disabled="@Loading" @onclick="() => SortPayment(5)">Total Received (₹) @SortIndicator(5, _paymentSort, _paymentDesc)</button>
-                </th>
-                <th scope="col">
-                    <button type="button" class="drv3-sort text-inherit hover:underline" disabled="@Loading" @onclick="() => SortPayment(6)">Remarks @SortIndicator(6, _paymentSort, _paymentDesc)</button>
-                </th>
-            </tr></thead><tbody>
-            @if (Loading)
-            {
-                @for (var row = 0; row < 4; row++)
-                {
-                    <tr aria-hidden="true">
-                        <td>
-                            <div class="drv3-customer">
-                                <AppSkeleton Class="size-8 shrink-0 rounded-full" />
-                                <div class="drv3-cust-info min-w-0">
-                                    <AppSkeleton Class="h-3 w-24 max-w-full" />
-                                </div>
-                            </div>
-                        </td>
-                        <td class="ta-c"><AppSkeleton Class="mx-auto h-3 w-12" /></td>
-                        <td class="ta-c"><AppSkeleton Class="mx-auto h-3 w-14" /></td>
-                        @for (var col = 0; col < 3; col++)
-                        {
-                            <td class="ta-r"><AppSkeleton Class="ml-auto h-3 w-14" /></td>
-                        }
-                        <td><AppSkeleton Class=" h-4 w-16" /></td>
+                        <td class="px-4 py-2.5 text-muted">GRAND TOTAL (कुल योग)</td>
+                        <td class="px-4 py-2.5 text-right tabular-nums">@Fmt(FilteredInvoices.Sum(b => b.TotalWeightKg))</td>
+                        <td class="px-4 py-2.5 text-right tabular-nums">&#8377;@Fmt(ReconTotalBill)</td>
+                        <td class="px-4 py-2.5 text-right tabular-nums text-success-text">&#8377;@Fmt(ReconInvCash)</td>
+                        <td class="px-4 py-2.5 text-right tabular-nums text-link">&#8377;@Fmt(ReconInvBank)</td>
+                        <td class="px-4 py-2.5 text-right tabular-nums @(ReconTotalDue > 0 ? "text-danger-text" : "text-muted")">&#8377;@Fmt(ReconTotalDue)</td>
+                        <td class="px-4 py-2.5"></td>
                     </tr>
-                }
-            }
-            else
-            {
-                @foreach (var context in SortedPayments)
-                {
+                </TableFooter>
+            </AppTable>
+        </section>
+
+        <section class="min-w-0" aria-labelledby="quick-collections-title">
+            <div class="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+                <h2 id="quick-collections-title" class="text-base font-semibold">Quick Collections</h2>
+                <span class="text-xs text-muted">Due payments received today</span>
+            </div>
+            <AppTable TItem="RecentCustomerPaymentDto" Label="Quick Collections" Items="@FilteredPayments.ToArray()"
+                      Columns="@PaymentColumns" ResetPageKey="@SelectedDate"
+                      SearchPlaceholder="Search customer, mode or remarks..." EmptyMessage="No quick payments received on this date.">
+                <TableFooter>
                     <tr>
-                    @{
-                        var initials = string.IsNullOrEmpty(context.CustomerName) ? "?"
-                            : context.CustomerName.Length >= 2
-                                ? context.CustomerName.Substring(0, 2).ToUpper()
-                                : context.CustomerName.Substring(0, 1).ToUpper();
-                        var isCash = string.Equals(context.PaymentMode, "Cash", StringComparison.OrdinalIgnoreCase);
-                        var modeClass = isCash ? "drv3-mode-cash" : "drv3-mode-bank";
-                    }
-                    <td>
-                        <div class="drv3-customer">
-                            <div class="drv3-avatar drv3-avatar-quick">@initials</div>
-                            <span class="drv3-cust-name">@context.CustomerName</span>
+                        <td class="px-4 py-2.5 text-muted" colspan="3">GRAND TOTAL (कुल योग)</td>
+                        <td class="px-4 py-2.5 text-right tabular-nums text-success-text">&#8377;@Fmt(ReconQkCash)</td>
+                        <td class="px-4 py-2.5 text-right tabular-nums text-link">&#8377;@Fmt(ReconQkBank)</td>
+                        <td class="px-4 py-2.5 text-right tabular-nums">&#8377;@Fmt(FilteredPayments.Sum(p => p.Amount))</td>
+                        <td class="px-4 py-2.5"></td>
+                    </tr>
+                </TableFooter>
+            </AppTable>
+        </section>
+
+        <section class="min-w-0 space-y-2.5" aria-labelledby="recon-title">
+            <h2 id="recon-title" class="text-base font-semibold">Overall Reconciliation</h2>
+            <AppGrid Class="grid-cols-1 gap-3 lg:grid-cols-2">
+                <div class="rounded-lg border border-line bg-surface p-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-xs font-semibold uppercase tracking-wide text-muted">Cash Summary</span>
+                        <div class="text-right">
+                            <span class="block text-xs text-muted">Total Cash Surplus</span>
+                            <strong class="text-lg font-bold tabular-nums text-success-text">&#8377;@Fmt(ReconTotalCash)</strong>
                         </div>
-                    </td>
-                    <td class="ta-c drv3-time">@context.TransactionDate.ToKolkataTime().ToString("hh:mm tt")</td>
-                    <td class="ta-c">
-                        <span class="drv3-mode @modeClass">@context.PaymentMode</span>
-                    </td>
-                    <td class="ta-r drv3-mono drv3-cash">₹@(isCash ? Fmt(context.Amount) : "0.00")</td>
-                    <td class="ta-r drv3-mono drv3-bank">₹@(!isCash ? Fmt(context.Amount) : "0.00")</td>
-                    <td class="ta-r drv3-mono drv3-total-received">₹@Fmt(context.Amount)</td>
-                    <td class="drv3-remarks">@(context.Remarks ?? "-")</td>
-                </tr>
-                }
-                @if (SortedPayments.Count == 0)
-                {
-                    <tr><td colspan="7">
-                    <div class="drv3-empty">
-                        <AppIcon Name="trend-up" />
-                        <p>No quick payments received on this date.</p>
                     </div>
-                </td></tr>
-                }
-            }
-            </tbody>
-            <tfoot><tr>
-                <td class="drv3-grand-total-label" colspan="3">GRAND TOTAL (कुल योग)</td>
-                <td class="drv3-grand-total-cell ta-r drv3-mono drv3-cash">@if (Loading) { <AppSkeleton Class="ml-auto h-3 w-14" /> } else { <text>₹@Fmt(FilteredPayments.Where(p => string.Equals(p.PaymentMode, "Cash", StringComparison.OrdinalIgnoreCase)).Sum(p => p.Amount))</text> }</td>
-                <td class="drv3-grand-total-cell ta-r drv3-mono drv3-bank">@if (Loading) { <AppSkeleton Class="ml-auto h-3 w-14" /> } else { <text>₹@Fmt(FilteredPayments.Where(p => !string.Equals(p.PaymentMode, "Cash", StringComparison.OrdinalIgnoreCase)).Sum(p => p.Amount))</text> }</td>
-                <td class="drv3-grand-total-cell ta-r drv3-mono drv3-total-received">@if (Loading) { <AppSkeleton Class="ml-auto h-3 w-14" /> } else { <text>₹@Fmt(FilteredPayments.Sum(p => p.Amount))</text> }</td>
-                <td class="drv3-grand-total-cell"></td>
-            </tr></tfoot>
-        </table></div>
-    </div>
+                    <dl class="mt-3 divide-y divide-line border-t border-line text-sm tabular-nums">
+                        <div class="flex items-center justify-between py-2">
+                            <dt class="text-muted">Total Daily Revenue (Cash)</dt>
+                            <dd class="font-semibold text-success-text">&#8377;@Fmt(ReconInvCash)</dd>
+                        </div>
+                        <div class="flex items-center justify-between py-2">
+                            <dt class="text-muted">+ Quick Collection (Cash)</dt>
+                            <dd class="font-semibold text-success-text">&#8377;@Fmt(ReconQkCash)</dd>
+                        </div>
+                        <div class="flex items-center justify-between pt-2">
+                            <dt class="text-muted">&minus; Daily Kharcha (Cash)</dt>
+                            <dd class="font-semibold text-ink">&#8377;@Fmt(ReconKharchaCash)</dd>
+                        </div>
+                    </dl>
+                </div>
 
+                <div class="rounded-lg border border-line bg-surface p-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-xs font-semibold uppercase tracking-wide text-muted">A/C Summary</span>
+                        <div class="text-right">
+                            <span class="block text-xs text-muted">Total A/C Surplus</span>
+                            <strong class="text-lg font-bold tabular-nums text-ink">&#8377;@Fmt(ReconTotalBank)</strong>
+                        </div>
+                    </div>
+                    <dl class="mt-3 divide-y divide-line border-t border-line text-sm tabular-nums">
+                        <div class="flex items-center justify-between py-2">
+                            <dt class="text-muted">Total Daily Revenue (A/C)</dt>
+                            <dd class="font-semibold text-link">&#8377;@Fmt(ReconInvBank)</dd>
+                        </div>
+                        <div class="flex items-center justify-between py-2">
+                            <dt class="text-muted">+ Quick Collection (A/C)</dt>
+                            <dd class="font-semibold text-link">&#8377;@Fmt(ReconQkBank)</dd>
+                        </div>
+                        <div class="flex items-center justify-between pt-2">
+                            <dt class="text-muted">&minus; Daily Kharcha (A/C)</dt>
+                            <dd class="font-semibold text-ink">&#8377;@Fmt(ReconKharchaBank)</dd>
+                        </div>
+                    </dl>
+                </div>
+            </AppGrid>
 
-
-    <!-- ══════════════════════════════════════ OVERALL RECONCILIATION ═══ -->
-    <div class="drv3-panel drv3-reconcile-panel">
-        <div class="drv3-panel-header">
-            <h2 class="drv3-panel-title">OVERALL RECONCILIATION</h2>
-        </div>
-        <div class="drv3-reconcile-body">
-
-            <!-- Cash Summary -->
-            <div class="drv3-recon-side drv3-recon-cash-side">
-                <div class="drv3-recon-side-label drv3-recon-cash-label">CASH SUMMARY</div>
-                <div class="drv3-equation">
-                    <div class="drv3-eq-block">
-                        <span class="drv3-eq-label">Total Daily Revenue (Cash)</span>
-                        <span class="drv3-eq-val drv3-cash">@if (Loading) { <AppSkeleton Class="h-4 w-14" /> } else { <text>₹@Fmt(ReconInvCash)</text> }</span>
-                    </div>
-                    <span class="drv3-eq-op">+</span>
-                    <div class="drv3-eq-block">
-                        <span class="drv3-eq-label">Quick Collection (Cash)</span>
-                        <span class="drv3-eq-val drv3-cash">@if (Loading) { <AppSkeleton Class="h-4 w-14" /> } else { <text>₹@Fmt(ReconQkCash)</text> }</span>
-                    </div>
-                    <span class="drv3-eq-op">−</span>
-                    <div class="drv3-eq-block">
-                        <span class="drv3-eq-label">Daily Kharcha (Cash)</span>
-                        <span class="drv3-eq-val">@if (Loading) { <AppSkeleton Class="h-4 w-14" /> } else { <text>₹@Fmt(ReconKharchaCash)</text> }</span>
-                    </div>
-                    <span class="drv3-eq-op">=</span>
-                    <div class="drv3-eq-block drv3-eq-result drv3-eq-result-cash">
-                        <span class="drv3-eq-label">Total Cash Surplus</span>
-                        <span class="drv3-eq-val drv3-surplus-cash">@if (Loading) { <AppSkeleton Class="h-4 w-14" /> } else { <text>₹@Fmt(ReconTotalCash)</text> }</span>
-                    </div>
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface px-4 py-2.5 text-sm tabular-nums">
+                <div>
+                    <span class="text-muted">TOTAL BILL (कुल बिल):</span>
+                    <strong class="ml-1.5 font-bold text-ink">&#8377;@Fmt(ReconTotalBill)</strong>
+                </div>
+                <div>
+                    <span class="text-muted">TOTAL DUE (कुल बकाया):</span>
+                    <strong class="ml-1.5 font-bold @(ReconTotalDue > 0 ? "text-danger-text" : "text-ink")">&#8377;@Fmt(ReconTotalDue)</strong>
                 </div>
             </div>
+        </section>
 
-            <div class="drv3-recon-divider"></div>
-
-            <!-- A/C Summary -->
-            <div class="drv3-recon-side drv3-recon-bank-side">
-                <div class="drv3-recon-side-label drv3-recon-bank-label">A/C SUMMARY</div>
-                <div class="drv3-equation">
-                    <div class="drv3-eq-block">
-                        <span class="drv3-eq-label">Total Daily Revenue (A/C)</span>
-                        <span class="drv3-eq-val drv3-bank">@if (Loading) { <AppSkeleton Class="h-4 w-14" /> } else { <text>₹@Fmt(ReconInvBank)</text> }</span>
-                    </div>
-                    <span class="drv3-eq-op">+</span>
-                    <div class="drv3-eq-block">
-                        <span class="drv3-eq-label">Quick Collection (A/C)</span>
-                        <span class="drv3-eq-val drv3-bank">@if (Loading) { <AppSkeleton Class="h-4 w-14" /> } else { <text>₹@Fmt(ReconQkBank)</text> }</span>
-                    </div>
-                    <span class="drv3-eq-op">−</span>
-                    <div class="drv3-eq-block">
-                        <span class="drv3-eq-label">Daily Kharcha (A/C)</span>
-                        <span class="drv3-eq-val">@if (Loading) { <AppSkeleton Class="h-4 w-14" /> } else { <text>₹@Fmt(ReconKharchaBank)</text> }</span>
-                    </div>
-                    <span class="drv3-eq-op">=</span>
-                    <div class="drv3-eq-block drv3-eq-result drv3-eq-result-bank">
-                        <span class="drv3-eq-label">Total A/C Surplus</span>
-                        <span class="drv3-eq-val drv3-surplus-bank">@if (Loading) { <AppSkeleton Class="h-4 w-14" /> } else { <text>₹@Fmt(ReconTotalBank)</text> }</span>
-                    </div>
-                </div>
+        <footer class="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 text-xs text-muted">
+            <div class="flex items-center gap-1.5">
+                <AppIcon Name="exchange" Size="14" />
+                <span>Last updated: @DateTime.Now.ToKolkataTime().ToString("dd MMM yyyy, hh:mm tt")</span>
             </div>
-
-        </div>
-
-        <!-- Bill & Due Summary footer -->
-        <div class="drv3-recon-footer">
-            <div class="drv3-recon-footer-left">
-                <span class="drv3-footer-label">TOTAL BILL (कुल बिल)</span>
-                <span class="drv3-footer-val drv3-footer-bill">@if (Loading) { <AppSkeleton Class="h-4 w-14" /> } else { <text>₹@Fmt(ReconTotalBill)</text> }</span>
-            </div>
-            <div class="drv3-recon-footer-divider"></div>
-            <div class="drv3-recon-footer-right">
-                <span class="drv3-footer-label drv3-footer-due-lbl">TOTAL DUE (कुल बकाया)</span>
-                <span class="drv3-footer-val drv3-footer-due">@if (Loading) { <AppSkeleton Class="h-4 w-14" /> } else { <text>₹@Fmt(ReconTotalDue)</text> }</span>
-            </div>
-        </div>
-    </div>
-
-    <!-- Audit Timestamp Footer -->
-    <div class="drv3-page-footer">
-        <div class="flex items-center gap-1.5">
-            <AppIcon Name="exchange" Size="14" />
-            <span>Last updated: @DateTime.Now.ToKolkataTime().ToString("dd MMM yyyy, hh:mm tt")</span>
-        </div>
-        <div>All amounts are in INR (₹)</div>
-    </div>
-
+            <span>All amounts are in INR (&#8377;)</span>
+        </footer>
+    }
 </div>
 
-
-
-<!-- ════════════════════════════════════ PAYMENT ADJUSTMENT OVERLAY ═══ -->
-<AppModal Open="@EditDialogVisible" Title="Realize Payment" OnClose="CloseRevenueEdit">
-    <div class="grid gap-2">
-        <p class="text-sm text-muted">Adjusting Invoice: @EditingInvoice?.InvoiceNumber</p>
-        <div class="mt-3 grid gap-3">
-            <label class="grid gap-1 text-sm">Cash Payment (&#8377;)<InputNumber class="w-full rounded-md border border-line bg-surface px-3 py-2" TValue="decimal" Value="@EditCash" ValueChanged="OnEditCashChanged" ValueExpression="@(() => EditCash)" step="any" /></label>
-            <label class="grid gap-1 text-sm">A/C Payment (&#8377;)<InputNumber class="w-full rounded-md border border-line bg-surface px-3 py-2" TValue="decimal" Value="@EditAccount" ValueChanged="OnEditAccountChanged" ValueExpression="@(() => EditAccount)" step="any" /></label>
-            <div class="drv3-pay-summary">
-                <div class="drv3-pay-row"><span>Total Bill</span><span>₹@EditingInvoice?.TotalAmount.ToString("N2")</span></div>
-                <div class="drv3-pay-row drv3-pay-due"><span>Remaining Due</span><span>₹@((EditingInvoice?.TotalAmount ?? 0) - (EditCash + EditAccount))</span></div>
+<AppDrawer Open="@EditDialogVisible" Label="Adjust Invoice Payment" OnClose="CloseRevenueEdit">
+    <div class="flex h-full min-h-0 flex-col">
+        <header class="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-canvas px-5 py-4">
+            <div class="flex min-w-0 items-center gap-3">
+                <span class="grid size-9 shrink-0 place-items-center rounded-md border border-line bg-surface text-ink"><AppIcon Name="wallet" Size="18" /></span>
+                <div class="min-w-0">
+                    <h2 class="truncate text-base font-bold text-ink">Realize Payment</h2>
+                    <p class="mt-0.5 truncate text-xs text-muted">Invoice: @(EditingInvoice?.InvoiceNumber ?? "-")</p>
+                </div>
             </div>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:8px;">
-                <AppButton Secondary OnClick="CloseRevenueEdit">Cancel</AppButton>
-                <AppButton OnClick="SaveEditPayment">Commit</AppButton>
+            <AppButton Secondary aria-label="Close panel" Disabled="@_savingPayment" OnClick="CloseRevenueEdit"><AppIcon Name="close" /></AppButton>
+        </header>
+
+        <div class="grid min-h-0 flex-1 grid-cols-1 content-start gap-3 overflow-y-auto overscroll-contain p-5 sm:grid-cols-2">
+            <div class="grid gap-1 text-sm">
+                <label class="font-medium" for="audit-edit-cash">Cash Payment (&#8377;)</label>
+                <InputNumber id="audit-edit-cash" class="@Field" TValue="decimal" Value="@EditCash" ValueChanged="OnEditCashChanged" ValueExpression="@(() => EditCash)" step="any" />
+            </div>
+            <div class="grid gap-1 text-sm">
+                <label class="font-medium" for="audit-edit-bank">A/C Payment (&#8377;)</label>
+                <InputNumber id="audit-edit-bank" class="@Field" TValue="decimal" Value="@EditAccount" ValueChanged="OnEditAccountChanged" ValueExpression="@(() => EditAccount)" step="any" />
+            </div>
+            <div class="grid gap-1.5 rounded-md border border-line bg-canvas p-3 text-sm tabular-nums sm:col-span-2">
+                <div class="flex items-center justify-between">
+                    <span class="text-muted">Total Bill</span>
+                    <strong class="font-semibold text-ink">&#8377;@Fmt(EditingInvoice?.TotalAmount ?? 0m)</strong>
+                </div>
+                <div class="flex items-center justify-between border-t border-line pt-1.5">
+                    <span class="text-muted">Remaining Due</span>
+                    <strong class="font-bold text-danger-text">&#8377;@Fmt((EditingInvoice?.TotalAmount ?? 0m) - (EditCash + EditAccount))</strong>
+                </div>
             </div>
         </div>
+
+        <footer class="flex shrink-0 items-center justify-between gap-2 border-t border-line bg-canvas px-5 py-3">
+            <AppButton Secondary Disabled="@_savingPayment" OnClick="CloseRevenueEdit">Cancel</AppButton>
+            <AppButton Loading="@_savingPayment" OnClick="SaveEditPayment">@(_savingPayment ? "Saving..." : "Commit")</AppButton>
+        </footer>
     </div>
-</AppModal>
+</AppDrawer>
 
 @code {
-    private void CloseRevenueEdit() => EditDialogVisible = false;
-    private static string SortIndicator(int column, int current, bool desc) =>
-        column == current ? (desc ? "\u2193" : "\u2191") : "";
-
-    private int _invoiceSort = -1;
-    private bool _invoiceDesc;
-    private void SortInvoice(int column)
-    {
-        _invoiceDesc = _invoiceSort == column && !_invoiceDesc;
-        _invoiceSort = column;
-    }
-    private List<InvoiceListDto> SortedInvoices
-    {
-        get
-        {
-            var rows = FilteredInvoices;
-            Func<InvoiceListDto, IComparable?>? key = _invoiceSort switch
-            {
-                0 => x => x.CustomerName,
-                1 => x => x.TotalWeightKg,
-                2 => x => x.TotalAmount,
-                3 => x => x.CashAmount,
-                4 => x => x.BankAmount,
-                5 => x => x.DueAmount,
-                _ => null
-            };
-            return key is null ? rows : (_invoiceDesc ? rows.OrderByDescending(key) : rows.OrderBy(key)).ToList();
-        }
-    }
-
-    private int _paymentSort = -1;
-    private bool _paymentDesc;
-    private void SortPayment(int column)
-    {
-        _paymentDesc = _paymentSort == column && !_paymentDesc;
-        _paymentSort = column;
-    }
-    private List<RecentCustomerPaymentDto> SortedPayments
-    {
-        get
-        {
-            var rows = FilteredPayments;
-            Func<RecentCustomerPaymentDto, IComparable?>? key = _paymentSort switch
-            {
-                0 => x => x.CustomerName,
-                1 => x => x.TransactionDate,
-                2 => x => x.PaymentMode,
-                3 => x => string.Equals(x.PaymentMode, "Cash", StringComparison.OrdinalIgnoreCase) ? x.Amount : 0m,
-                4 => x => !string.Equals(x.PaymentMode, "Cash", StringComparison.OrdinalIgnoreCase) ? x.Amount : 0m,
-                5 => x => x.Amount,
-                6 => x => x.Remarks ?? "",
-                _ => null
-            };
-            return key is null ? rows : (_paymentDesc ? rows.OrderByDescending(key) : rows.OrderBy(key)).ToList();
-        }
-    }
-
+    private const string Metric = "min-w-0 rounded-lg border border-line bg-surface px-3 py-2.5";
+    private const string MetricValue = "mt-1 block break-words text-base font-bold tabular-nums";
+    private const string Field = "min-h-10 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/75 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60";
 
     private static readonly CultureInfo InCulture = CultureInfo.GetCultureInfo("en-IN");
 
     private static string Fmt(decimal value, string format = "N2") =>
         value.ToString(format, InCulture);
 
-    private List<InvoiceListDto> _invoices = new();
-    private List<RecentCustomerPaymentDto> _payments = new();
-    private List<ExpenseListDto> _expenses = new();
+    private static string Initials(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return "?";
+        var trimmed = name.Trim();
+        return trimmed.Length >= 2 ? trimmed[..2].ToUpperInvariant() : trimmed[..1].ToUpperInvariant();
+    }
+
+    private List<InvoiceListDto> _invoices = [];
+    private List<RecentCustomerPaymentDto> _payments = [];
+    private List<ExpenseListDto> _expenses = [];
     private DateTime? SelectedDate = DateTime.Today;
     private bool Loading = true;
-    private string _searchQuery = "";
-
 
     private InvoiceListDto? EditingInvoice;
-    private bool EditDialogVisible = false;
+    private bool EditDialogVisible;
+    private bool _savingPayment;
     private decimal EditCash;
     private decimal EditAccount;
 
+    private IReadOnlyList<AppTableColumn<InvoiceListDto>> InvoiceColumns =>
+    [
+        new("Customer", x => $"{x.CustomerName} {x.InvoiceNumber}", x => x.CustomerName, false, null,
+            x => @<div class="flex items-center gap-2.5 min-w-0">
+                    <span class="grid size-8 shrink-0 place-items-center rounded-full border border-line bg-canvas text-xs font-semibold text-ink">@Initials(x.CustomerName)</span>
+                    <div class="min-w-0">
+                        <div class="truncate font-semibold text-ink">@x.CustomerName</div>
+                        <div class="truncate text-xs text-muted tabular-nums">@x.InvoiceNumber</div>
+                    </div>
+                </div>),
+        new("Weight (KG)", x => Fmt(x.TotalWeightKg), x => x.TotalWeightKg, true),
+        new("Total Bill (₹)", x => $"₹{Fmt(x.TotalAmount)}", x => x.TotalAmount, true, _ => "font-semibold text-ink"),
+        new("Collected (Cash)", x => $"₹{Fmt(x.CashAmount)}", x => x.CashAmount, true, _ => "font-medium text-success-text"),
+        new("Collected (A/C)", x => $"₹{Fmt(x.BankAmount)}", x => x.BankAmount, true, _ => "font-medium text-link"),
+        new("Due (₹)", x => $"₹{Fmt(x.DueAmount)}", x => x.DueAmount, true, x => x.DueAmount > 0 ? "font-medium text-danger-text" : "text-muted")
+    ];
 
+    private IReadOnlyList<AppTableColumn<RecentCustomerPaymentDto>> PaymentColumns =>
+    [
+        new("Customer", x => x.CustomerName, x => x.CustomerName, false, null,
+            x => @<div class="flex items-center gap-2.5 min-w-0">
+                    <span class="grid size-8 shrink-0 place-items-center rounded-full border border-line bg-canvas text-xs font-semibold text-ink">@Initials(x.CustomerName)</span>
+                    <span class="truncate font-semibold text-ink">@x.CustomerName</span>
+                </div>),
+        new("Time", x => x.TransactionDate.ToKolkataTime().ToString("hh:mm tt"), x => x.TransactionDate),
+        new("Mode", x => x.PaymentMode, x => x.PaymentMode, false, null,
+            x =>
+            {
+                var isCash = string.Equals(x.PaymentMode, "Cash", StringComparison.OrdinalIgnoreCase);
+                return @<span class="@($"inline-flex rounded border border-line bg-canvas px-2 py-0.5 text-xs font-medium {(isCash ? "text-success-text" : "text-link")}")">@x.PaymentMode</span>;
+            }),
+        new("Collected (Cash)", x => $"₹{(string.Equals(x.PaymentMode, "Cash", StringComparison.OrdinalIgnoreCase) ? Fmt(x.Amount) : "0.00")}",
+            x => string.Equals(x.PaymentMode, "Cash", StringComparison.OrdinalIgnoreCase) ? x.Amount : 0m, true, _ => "font-medium text-success-text"),
+        new("Collected (A/C)", x => $"₹{(!string.Equals(x.PaymentMode, "Cash", StringComparison.OrdinalIgnoreCase) ? Fmt(x.Amount) : "0.00")}",
+            x => !string.Equals(x.PaymentMode, "Cash", StringComparison.OrdinalIgnoreCase) ? x.Amount : 0m, true, _ => "font-medium text-link"),
+        new("Total Received (₹)", x => $"₹{Fmt(x.Amount)}", x => x.Amount, true, _ => "font-semibold text-ink"),
+        new("Remarks", x => string.IsNullOrWhiteSpace(x.Remarks) ? "-" : x.Remarks, x => x.Remarks ?? "")
+    ];
 
-    protected override async Task OnInitializedAsync()
-    {
-        await LoadDataAsync();
-    }
+    protected override async Task OnInitializedAsync() => await LoadDataAsync();
 
     private async Task LoadDataAsync()
     {
@@ -572,67 +323,53 @@
     private static bool IsWithinPaymentEditWindow(InvoiceListDto invoice) =>
         (DateTime.UtcNow - invoice.InvoiceDate).TotalHours <= 12;
 
-    private void OnSearchChanged(string val)
-    {
-        _searchQuery = val;
-        StateHasChanged();
-    }
-
     private List<InvoiceListDto> FilteredInvoices => _invoices
         .Where(b => b.Status == SalesInvoiceStatus.Approved &&
-                    (!SelectedDate.HasValue || b.InvoiceDate.ToKolkataTime().Date == SelectedDate.Value.Date) &&
-                    (string.IsNullOrWhiteSpace(_searchQuery) ||
-                     (b.InvoiceNumber != null && b.InvoiceNumber.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase)) ||
-                     (b.CustomerName != null && b.CustomerName.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase))))
+                    (!SelectedDate.HasValue || b.InvoiceDate.ToKolkataTime().Date == SelectedDate.Value.Date))
         .ToList();
 
     private List<RecentCustomerPaymentDto> FilteredPayments => _payments
-        .Where(p => (!SelectedDate.HasValue || p.TransactionDate.ToKolkataTime().Date == SelectedDate.Value.Date) &&
-                    (string.IsNullOrWhiteSpace(_searchQuery) ||
-                     (p.CustomerName != null && p.CustomerName.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase)) ||
-                     (p.Remarks != null && p.Remarks.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase)) ||
-                     (p.PaymentMode != null && p.PaymentMode.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase))))
+        .Where(p => !SelectedDate.HasValue || p.TransactionDate.ToKolkataTime().Date == SelectedDate.Value.Date)
         .ToList();
 
     private IEnumerable<ExpenseListDto> FilteredExpenses => _expenses
         .Where(e => !SelectedDate.HasValue || e.ExpenseDate.ToKolkataTime().Date == SelectedDate.Value.Date);
 
-
-    // ── Reconciliation computed properties ──
-    private decimal ReconInvCash     => FilteredInvoices.Sum(b => b.CashAmount);
-    private decimal ReconInvBank     => FilteredInvoices.Sum(b => b.BankAmount);
-    private decimal ReconQkCash      => FilteredPayments.Where(p => string.Equals(p.PaymentMode, "Cash", StringComparison.OrdinalIgnoreCase)).Sum(p => p.Amount);
-    private decimal ReconQkBank      => FilteredPayments.Where(p => !string.Equals(p.PaymentMode, "Cash", StringComparison.OrdinalIgnoreCase)).Sum(p => p.Amount);
+    private decimal ReconInvCash => FilteredInvoices.Sum(b => b.CashAmount);
+    private decimal ReconInvBank => FilteredInvoices.Sum(b => b.BankAmount);
+    private decimal ReconQkCash => FilteredPayments.Where(p => string.Equals(p.PaymentMode, "Cash", StringComparison.OrdinalIgnoreCase)).Sum(p => p.Amount);
+    private decimal ReconQkBank => FilteredPayments.Where(p => !string.Equals(p.PaymentMode, "Cash", StringComparison.OrdinalIgnoreCase)).Sum(p => p.Amount);
     private decimal ReconKharchaCash => FilteredExpenses.Where(e => string.Equals(e.PaymentMode, "Cash", StringComparison.OrdinalIgnoreCase)).Sum(e => e.Amount);
     private decimal ReconKharchaBank => FilteredExpenses.Where(e => !string.Equals(e.PaymentMode, "Cash", StringComparison.OrdinalIgnoreCase)).Sum(e => e.Amount);
-    private decimal ReconTotalCash   => ReconInvCash + ReconQkCash - ReconKharchaCash;
-    private decimal ReconTotalBank   => ReconInvBank + ReconQkBank - ReconKharchaBank;
+    private decimal ReconTotalCash => ReconInvCash + ReconQkCash - ReconKharchaCash;
+    private decimal ReconTotalBank => ReconInvBank + ReconQkBank - ReconKharchaBank;
     private decimal ReconTotalBill => FilteredInvoices.Sum(b => b.TotalAmount);
-    private decimal ReconTotalDue  => FilteredInvoices.Sum(b => b.DueAmount);
+    private decimal ReconTotalDue => FilteredInvoices.Sum(b => b.DueAmount);
 
     private decimal GetCollectionEfficiency()
     {
-        var total = FilteredInvoices.Sum(b => b.TotalAmount);
-        if (total == 0) return 100m;
-        var paid = FilteredInvoices.Sum(b => b.CashAmount + b.BankAmount);
-        return Math.Min((paid / total) * 100m, 100m);
+        if (ReconTotalBill == 0) return 100m;
+        var paid = ReconInvCash + ReconInvBank;
+        return Math.Min((paid / ReconTotalBill) * 100m, 100m);
     }
 
-    private string GetEfficiencyStatus(decimal pct)
+    private static string GetEfficiencyStatus(decimal pct) => pct switch
     {
-        if (pct >= 95) return "Excellent";
-        if (pct >= 80) return "Good";
-        if (pct >= 50) return "Average";
-        return "Poor";
-    }
+        >= 95 => "Excellent",
+        >= 80 => "Good",
+        >= 50 => "Average",
+        _ => "Poor"
+    };
 
-    private string GetEfficiencyClass(decimal pct)
+    private static string GetEfficiencyClass(decimal pct) => pct switch
     {
-        if (pct >= 95) return "drv3-eff-excellent";
-        if (pct >= 80) return "drv3-eff-good";
-        if (pct >= 50) return "drv3-eff-average";
-        return "drv3-eff-poor";
-    }
+        >= 95 => "text-success-text",
+        >= 80 => "text-ink",
+        >= 50 => "text-warning-text",
+        _ => "text-danger-text"
+    };
+
+    private void CloseRevenueEdit() => EditDialogVisible = false;
 
     private void OpenEditPayment(InvoiceListDto invoice)
     {
@@ -640,7 +377,6 @@
         EditCash = invoice.CashAmount;
         EditAccount = invoice.BankAmount;
         EditDialogVisible = true;
-        StateHasChanged();
     }
 
     private void OnEditCashChanged(decimal val)
@@ -660,6 +396,7 @@
     private async Task SaveEditPayment()
     {
         if (EditingInvoice == null) return;
+        _savingPayment = true;
         try
         {
             var success = await SalesService.UpdateInvoicePaymentAsync(EditingInvoice.Id, EditCash, EditAccount);
@@ -678,14 +415,12 @@
         {
             NotificationService.Error($"Update failed: {ex.Message}");
         }
+        finally
+        {
+            _savingPayment = false;
+        }
     }
 
-    private async Task ViewInvoiceDetails(Guid id)
-    {
-        await JSRuntime.InvokeVoidAsync("open", $"/sales/print/{id}", "_blank");
-    }
-
-    // ── Excel Export ──
     private async Task DownloadLedger()
     {
         try
@@ -707,7 +442,7 @@
                 sheet.Cells[1, i + 1].Value = headers[i];
 
             int row = 2;
-            foreach (var b in SortedInvoices)
+            foreach (var b in FilteredInvoices)
             {
                 sheet.Cells[row, 1].Value = b.InvoiceNumber;
                 sheet.Cells[row, 2].Value = b.CustomerName;
@@ -740,7 +475,6 @@
         }
     }
 
-    // ── Print ──
     private async Task PrintLedger()
     {
         var html = BuildPrintHtml();
@@ -762,7 +496,7 @@
         sb.Append("</style></head><body>");
         sb.Append($"<div class='title'>Daily Revenue Audit — {SelectedDate?.ToString("dd MMMM yyyy") ?? "All Time"}</div>");
         sb.Append("<table><thead><tr><th>Invoice No</th><th>Customer</th><th>Date</th><th class='tc'>Weight (KG)</th><th class='tr'>Total Bill</th><th class='tr'>Cash</th><th class='tr'>A/C</th><th class='tr'>Due</th></tr></thead><tbody>");
-        foreach (var b in SortedInvoices)
+        foreach (var b in FilteredInvoices)
         {
             sb.Append("<tr>");
             sb.Append($"<td>{b.InvoiceNumber}</td><td>{b.CustomerName}</td><td>{b.InvoiceDate.ToKolkataTime():dd/MM/yyyy}</td>");
@@ -770,16 +504,11 @@
             sb.Append($"<td class='tr'>₹{b.TotalAmount:N2}</td><td class='tr'>₹{b.CashAmount:N2}</td><td class='tr'>₹{b.BankAmount:N2}</td><td class='tr'>₹{b.DueAmount:N2}</td>");
             sb.Append("</tr>");
         }
-        sb.Append($"<tr class='totals'><td colspan='3'>GRAND TOTAL (कुल योग)</td><td class='tc'>{FilteredInvoices.Sum(b => b.TotalWeightKg):N2}</td><td class='tr'>₹{FilteredInvoices.Sum(b => b.TotalAmount):N2}</td><td class='tr'>₹{FilteredInvoices.Sum(b => b.CashAmount):N2}</td><td class='tr'>₹{FilteredInvoices.Sum(b => b.BankAmount):N2}</td><td class='tr'>₹{FilteredInvoices.Sum(b => b.DueAmount):N2}</td></tr>");
+        sb.Append($"<tr class='totals'><td colspan='3'>GRAND TOTAL (कुल योग)</td><td class='tc'>{FilteredInvoices.Sum(b => b.TotalWeightKg):N2}</td><td class='tr'>₹{ReconTotalBill:N2}</td><td class='tr'>₹{ReconInvCash:N2}</td><td class='tr'>₹{ReconInvBank:N2}</td><td class='tr'>₹{ReconTotalDue:N2}</td></tr>");
         sb.Append("</tbody></table>");
         sb.Append($"<div style='margin-top:16px;font-size:10px;color:#64748b;'>Generated: {DateTime.Now:dd/MM/yyyy HH:mm}</div>");
         sb.Append("</body></html>");
         return sb.ToString();
-    }
-
-    private async Task PrintIndividualBill(Guid id)
-    {
-        await JSRuntime.InvokeVoidAsync("open", $"/sales/print/{id}", "_blank");
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)

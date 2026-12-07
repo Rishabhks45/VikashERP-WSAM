@@ -166,25 +166,37 @@
 
             if (_dateRange?.Start.HasValue == true)
             {
-                query = query.Where(p => p.TransactionDate.Date >= _dateRange.Start.Value.Date);
+                query = query.Where(p => p.TransactionDate.ToKolkataTime().Date >= _dateRange.Start.Value.Date);
             }
 
             if (_dateRange?.End.HasValue == true)
             {
-                query = query.Where(p => p.TransactionDate.Date <= _dateRange.End.Value.Date);
+                query = query.Where(p => p.TransactionDate.ToKolkataTime().Date <= _dateRange.End.Value.Date);
             }
 
             return query;
         }
     }
 
-    private decimal TodayPayments => _payments
-        .Where(p => p.TransactionDate.Date == DateTime.Today.Date)
-        .Sum(p => p.Amount);
+    private decimal TodayPayments
+    {
+        get
+        {
+            var today = DateTime.UtcNow.ToKolkataTime().Date;
+            return _payments.Where(p => p.TransactionDate.ToKolkataTime().Date == today).Sum(p => p.Amount);
+        }
+    }
 
-    private decimal MonthlyPayments => _payments
-        .Where(p => p.TransactionDate.Year == DateTime.Today.Year && p.TransactionDate.Month == DateTime.Today.Month)
-        .Sum(p => p.Amount);
+    private decimal MonthlyPayments
+    {
+        get
+        {
+            var today = DateTime.UtcNow.ToKolkataTime().Date;
+            return _payments
+                .Where(p => { var d = p.TransactionDate.ToKolkataTime(); return d.Year == today.Year && d.Month == today.Month; })
+                .Sum(p => p.Amount);
+        }
+    }
 
     private string TopPayer => GetTopPayer();
     private string PaymentSplit => GetPaymentSplit();
@@ -284,8 +296,9 @@
     private string GetTopPayer()
     {
         if (!_payments.Any()) return "N/A";
+        var today = DateTime.UtcNow.ToKolkataTime().Date;
         var top = _payments
-            .Where(p => p.TransactionDate.Year == DateTime.Today.Year && p.TransactionDate.Month == DateTime.Today.Month)
+            .Where(p => { var d = p.TransactionDate.ToKolkataTime(); return d.Year == today.Year && d.Month == today.Month; })
             .GroupBy(p => p.CustomerName)
             .Select(g => new { Name = g.Key, Total = g.Sum(p => p.Amount) })
             .OrderByDescending(x => x.Total)

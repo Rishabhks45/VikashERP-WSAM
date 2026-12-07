@@ -87,11 +87,12 @@ else
         <button type="button" class="erp-icon-button" aria-label="@(DarkModeService.IsDarkMode ? "Use light mode" : "Use dark mode")" @onclick="ToggleDarkMode">
             <AppIcon Name="@(DarkModeService.IsDarkMode ? "sun" : "moon")" />
         </button>
-        <details class="erp-account">
-            <summary class="flex cursor-pointer list-none items-center gap-2 rounded-md p-1.5 hover:bg-canvas" aria-label="Account menu">
-                @if (!string.IsNullOrWhiteSpace(_userProfilePictureUrl))
+        <div class="erp-account" @onkeydown="HandleAccountMenuKeyDown">
+            <button type="button" class="flex cursor-pointer items-center gap-2 rounded-md p-1.5 hover:bg-canvas focus-visible:outline-2 focus-visible:outline-primary"
+                    aria-label="Account menu" aria-haspopup="menu" aria-expanded="@_accountMenuOpen" @onclick="ToggleAccountMenu">
+                @if (!string.IsNullOrWhiteSpace(_userProfilePictureUrl) && !_profileImageFailed)
                 {
-                    <img src="@GetImageUrl(_userProfilePictureUrl)" alt="" class="size-8 rounded-full object-cover" />
+                    <img src="@GetImageUrl(_userProfilePictureUrl)" alt="" class="size-8 rounded-full object-cover" @onerror="() => _profileImageFailed = true" />
                 }
                 else
                 {
@@ -99,17 +100,21 @@ else
                 }
                 <span class="hidden max-w-40 truncate text-sm font-medium text-ink sm:inline">@_userName</span>
                 <AppIcon Name="chevron" Size="14" />
-            </summary>
-            <div class="erp-account-menu">
-                <p class="border-b border-line px-3 py-2 text-xs text-muted">@_displayRole</p>
-                <a class="erp-account-action" href="/profile">My profile</a>
-                @if (string.Equals(_userRole, "Customer", StringComparison.OrdinalIgnoreCase))
-                {
-                    <a class="erp-account-action" href="/customer-dashboard?tab=account">My ledger &amp; credit</a>
-                    <a class="erp-account-action" href="/customer-dashboard?tab=rfq">Request bulk quotation</a>
-                }
-                <button type="button" class="erp-account-action text-danger" @onclick="Logout"><AppIcon Name="logout" Size="15" /> Log out</button>
-            </div>
-        </details>
+            </button>
+            @if (_accountMenuOpen)
+            {
+                <div class="fixed inset-0 z-20" aria-hidden="true" @onclick="CloseAccountMenu"></div>
+                <div class="erp-account-menu z-30" role="menu">
+                    <p class="border-b border-line px-3 py-2 text-xs text-muted">@_displayRole</p>
+                    <a class="erp-account-action" role="menuitem" href="/profile" @onclick="CloseAccountMenu">My profile</a>
+                    @if (string.Equals(_userRole, "Customer", StringComparison.OrdinalIgnoreCase))
+                    {
+                        <a class="erp-account-action" role="menuitem" href="/customer-dashboard?tab=account" @onclick="CloseAccountMenu">My ledger &amp; credit</a>
+                        <a class="erp-account-action" role="menuitem" href="/customer-dashboard?tab=rfq" @onclick="CloseAccountMenu">Request bulk quotation</a>
+                    }
+                    <button type="button" class="erp-account-action text-danger" role="menuitem" @onclick="Logout"><AppIcon Name="logout" Size="15" /> Log out</button>
+                </div>
+            }
+        </div>
     </div>;
 }

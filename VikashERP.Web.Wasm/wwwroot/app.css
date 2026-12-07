@@ -1284,25 +1284,6 @@ h1:focus {
 }
 .g-btn-overdue:hover { background: var(--clr-overdue-hover) !important; }
 
-/* ═══════════════════════════════════════════════════════════════════
-   Global layout overrides for specific pages/components
-   ═══════════════════════════════════════════════════════════════════ */
-
-/* Full-width page inside MainLayout container for Daily Revenue Page */
-.app-page:has(.drv3-container) {
-    padding-top: 0;
-}
-
-.app-main-container:has(.drv3-container) {
-    max-width: 100% !important;
-    padding-left: 0 !important;
-    padding-right: 0 !important;
-}
-
-
-
-
-
 /* Global styles for components/popovers rendered outside standard hierarchy */
 .appbar-profile-popover {
     margin-top: 6px;
@@ -1399,7 +1380,7 @@ h1:focus {
     }
 
     /* Old ledger and template styles use !important; align screen cells without touching printed statements. */
-    #workspace table.erp-table:is(.statement-table, .drv3-ledger-table, .et-table) > thead > tr > :is(th, td) {
+    #workspace table.erp-table:is(.statement-table, .et-table) > thead > tr > :is(th, td) {
         background-color: var(--erp-canvas) !important;
         color: var(--erp-muted) !important;
         border: 0 !important;
@@ -1407,18 +1388,18 @@ h1:focus {
         padding: var(--erp-table-header-pad) var(--erp-table-gutter) !important;
     }
 
-    #workspace table.erp-table:is(.statement-table, .drv3-ledger-table, .et-table) > tbody > tr > :is(th, td) {
+    #workspace table.erp-table:is(.statement-table, .et-table) > tbody > tr > :is(th, td) {
         border: 0 !important;
         border-bottom: 1px solid var(--erp-line) !important;
         padding: var(--erp-table-row-pad) var(--erp-table-gutter) !important;
         background-color: var(--erp-surface) !important;
     }
 
-    #workspace table.erp-table:is(.statement-table, .drv3-ledger-table, .et-table) > tbody > tr:last-child > :is(th, td) {
+    #workspace table.erp-table:is(.statement-table, .et-table) > tbody > tr:last-child > :is(th, td) {
         border-bottom: 0 !important;
     }
 
-    #workspace table.erp-table:is(.statement-table, .drv3-ledger-table, .et-table) > tbody > tr:hover > :is(th, td) {
+    #workspace table.erp-table:is(.statement-table, .et-table) > tbody > tr:hover > :is(th, td) {
         background-color: var(--erp-canvas) !important;
     }
 }
@@ -1455,16 +1436,6 @@ h1:focus {
     #workspace .erp-page-heading p {
         margin-block: 0.125rem 0;
         line-height: 1.35;
-    }
-
-    #workspace .drv3-header {
-        gap: 0.5rem;
-        padding-bottom: 0;
-        margin-bottom: 0.75rem;
-    }
-
-    #workspace .drv3-toolbar-controls {
-        max-width: 100%;
     }
 
     #workspace .erp-search-field,

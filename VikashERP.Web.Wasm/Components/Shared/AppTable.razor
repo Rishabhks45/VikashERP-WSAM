@@ -96,6 +96,10 @@
                         </tr>
                     }
                 </tbody>
+                @if (TableFooter is not null)
+                {
+                    <tfoot class="border-t border-line bg-canvas font-semibold">@TableFooter</tfoot>
+                }
             </table>
         </div>
     }
@@ -128,6 +132,7 @@
     [Parameter] public object? ResetPageKey { get; set; }
     [Parameter] public RenderFragment? Filters { get; set; }
     [Parameter] public RenderFragment<TItem>? Actions { get; set; }
+    [Parameter] public RenderFragment? TableFooter { get; set; }
     [Parameter] public string EmptyMessage { get; set; } = "No matching records.";
     [Parameter] public string? NoResultsMessage { get; set; }
     [Parameter] public string? SearchPlaceholder { get; set; }

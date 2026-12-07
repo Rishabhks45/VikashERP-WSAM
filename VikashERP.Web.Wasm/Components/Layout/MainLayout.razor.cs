@@ -20,6 +20,8 @@ public partial class MainLayout : IDisposable
 
     private bool _drawerOpen;
     private bool _sidebarCollapsed;
+    private bool _accountMenuOpen;
+    private bool _profileImageFailed;
     private string BrandName => string.IsNullOrWhiteSpace(OrganizationBranding.Current.DisplayName)
         ? "Vikash Iron & Steel"
         : OrganizationBranding.Current.DisplayName.Trim();
@@ -86,6 +88,7 @@ public partial class MainLayout : IDisposable
             ?? string.Empty;
         _userInitials = GetInitials(_userName);
         _userProfilePictureUrl = GetClaim(user, "picture", ClaimTypes.Uri);
+        _profileImageFailed = false;
         
         var userIdStr = GetClaim(user, ClaimTypes.NameIdentifier, JwtRegisteredClaimNames.Sub, "sub");
         if (Guid.TryParse(userIdStr, out var uid))
@@ -134,6 +137,7 @@ public partial class MainLayout : IDisposable
                     if (!string.IsNullOrEmpty(profile.ProfilePictureUrl))
                     {
                         _userProfilePictureUrl = profile.ProfilePictureUrl;
+                        _profileImageFailed = false;
                     }
                     StateHasChanged();
                 }
@@ -156,6 +160,7 @@ public partial class MainLayout : IDisposable
             }
             _userInitials = GetInitials(_userName);
             _userProfilePictureUrl = profile.ProfilePictureUrl;
+            _profileImageFailed = false;
             InvokeAsync(StateHasChanged);
         }
     }
@@ -193,11 +198,28 @@ public partial class MainLayout : IDisposable
         return $"{client.BaseAddress}{path}";
     }
 
-    private void DrawerToggle() => _drawerOpen = !_drawerOpen;
+    private void DrawerToggle()
+    {
+        _accountMenuOpen = false;
+        _drawerOpen = !_drawerOpen;
+    }
+
     private void CloseDrawer() => _drawerOpen = false;
+    private void ToggleAccountMenu() => _accountMenuOpen = !_accountMenuOpen;
+    private void CloseAccountMenu() => _accountMenuOpen = false;
+
+    private void HandleAccountMenuKeyDown(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs args)
+    {
+        if (args.Key == "Escape")
+        {
+            _accountMenuOpen = false;
+        }
+    }
+
     private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs args)
     {
         CloseDrawer();
+        CloseAccountMenu();
         _ = InvokeAsync(StateHasChanged);
     }
 
@@ -211,9 +233,17 @@ public partial class MainLayout : IDisposable
         catch (JSException) { }
     }
 
-    private Task ToggleDarkMode() => DarkModeService.ToggleAsync();
+    private Task ToggleDarkMode()
+    {
+        _accountMenuOpen = false;
+        return DarkModeService.ToggleAsync();
+    }
 
-    private void Logout() => Navigation.NavigateTo("/account/logout");
+    private void Logout()
+    {
+        _accountMenuOpen = false;
+        Navigation.NavigateTo("/account/logout");
+    }
 
     private string _globalSearchQuery = string.Empty;
 
